@@ -1,0 +1,314 @@
+const API_BASE_URL = 'http://localhost:5000/api/bookings';
+
+// =========================================
+// AUTH HEADERS
+// =========================================
+
+const authHeaders = () => {
+  const token = localStorage.getItem('miniload_token');
+
+  if (!token) {
+    throw new Error('You must be logged in to do this.');
+  }
+
+  return {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${token}`,
+  };
+};
+
+
+// =========================================
+// ESTIMATE FARE
+// =========================================
+
+export const estimateFare = async ({
+  approxWeight,
+  isFragile,
+}) => {
+  const res = await fetch(
+    `${API_BASE_URL}/estimate`,
+    {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({
+        approxWeight,
+        isFragile,
+      }),
+    }
+  );
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(
+      data.message || 'Failed to fetch vehicle options'
+    );
+  }
+
+  return data;
+};
+
+
+// =========================================
+// CREATE BOOKING
+// =========================================
+
+export const createBooking = async (bookingData) => {
+  const res = await fetch(`${API_BASE_URL}`, {
+    method: 'POST',
+
+    headers: {
+      ...authHeaders(),
+      'Content-Type': 'application/json',
+    },
+
+    body: JSON.stringify({
+      pickupAddress: bookingData.pickup,
+      dropAddress: bookingData.drop,
+
+      pickupLat:
+        bookingData.pickupLocation?.latitude,
+
+      pickupLng:
+        bookingData.pickupLocation?.longitude,
+
+      dropLat:
+        bookingData.dropLocation?.latitude,
+
+      dropLng:
+        bookingData.dropLocation?.longitude,
+
+      goodsCategory:
+        bookingData.goodsCategory,
+
+      approxWeight:
+        bookingData.approxWeight,
+
+      isFragile:
+        bookingData.isFragile,
+
+      vehicleType:
+        bookingData.vehicleType,
+    }),
+  });
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(
+      data.message ||
+      'Failed to create booking'
+    );
+  }
+
+  return data;
+};
+
+
+// =========================================
+// GET SINGLE BOOKING
+// =========================================
+
+export const getBookingById = async (bookingId) => {
+  if (!bookingId) {
+    throw new Error('Booking ID is required');
+  }
+
+  const res = await fetch(
+    `${API_BASE_URL}/${bookingId}`,
+    {
+      method: 'GET',
+      headers: authHeaders(),
+    }
+  );
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(
+      data.message || 'Failed to fetch booking'
+    );
+  }
+
+  return data;
+};
+
+
+// =========================================
+// GET MY BOOKINGS
+// =========================================
+
+export const getMyBookings = async () => {
+  const res = await fetch(
+    `${API_BASE_URL}/my`,
+    {
+      method: 'GET',
+      headers: authHeaders(),
+    }
+  );
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(
+      data.message || 'Failed to fetch bookings'
+    );
+  }
+
+  return data;
+};
+
+
+// =========================================
+// GET AVAILABLE BOOKINGS FOR DRIVER
+// =========================================
+
+export const getAvailableBookings = async () => {
+  const res = await fetch(
+    `${API_BASE_URL}/available`,
+    {
+      method: 'GET',
+      headers: authHeaders(),
+    }
+  );
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(
+      data.message || 'Failed to fetch available bookings'
+    );
+  }
+
+  return data;
+};
+
+
+// =========================================
+// ACCEPT BOOKING
+// =========================================
+
+export const acceptBooking = async (bookingId) => {
+  if (!bookingId) {
+    throw new Error('Booking ID is required');
+  }
+
+  const res = await fetch(
+    `${API_BASE_URL}/${bookingId}/accept`,
+    {
+      method: 'POST',
+      headers: authHeaders(),
+    }
+  );
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(
+      data.message || 'Failed to accept booking'
+    );
+  }
+
+  return data;
+};
+
+
+// =========================================
+// UPDATE BOOKING STATUS
+// =========================================
+
+export const updateBookingStatus = async (
+  bookingId,
+  status
+) => {
+  if (!bookingId) {
+    throw new Error('Booking ID is required');
+  }
+
+  if (!status) {
+    throw new Error('Booking status is required');
+  }
+
+  const res = await fetch(
+    `${API_BASE_URL}/${bookingId}/status`,
+    {
+      method: 'PATCH',
+      headers: authHeaders(),
+      body: JSON.stringify({
+        status,
+      }),
+    }
+  );
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(
+      data.message || 'Failed to update status'
+    );
+  }
+
+  return data;
+};
+
+
+// =========================================
+// GET DRIVER BOOKINGS
+// =========================================
+
+export const getMyDriverBookings = async () => {
+  const res = await fetch(
+    `${API_BASE_URL}/driver/my`,
+    {
+      method: 'GET',
+      headers: authHeaders(),
+    }
+  );
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(
+      data.message || 'Failed to fetch driver bookings'
+    );
+  }
+
+  return data;
+};
+
+
+export const markPaymentPaid = async (
+  bookingId,
+  paymentMethod
+) => {
+  if (!bookingId) {
+    throw new Error(
+      'Booking ID is required'
+    );
+  }
+
+  const res = await fetch(
+    `${API_BASE_URL}/${bookingId}/payment`,
+    {
+      method: 'PATCH',
+
+      headers: authHeaders(),
+
+      body: JSON.stringify({
+        paymentMethod,
+      }),
+    }
+  );
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(
+      data.message ||
+        'Failed to update payment'
+    );
+  }
+
+  return data;
+};
