@@ -1,9 +1,9 @@
 import { io } from 'socket.io-client';
+import { getSocketUrl } from './config';
 
 let socket = null;
 
-const SOCKET_URL =
-  import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000';
+const SOCKET_URL = getSocketUrl();
 
 export const connectSocket = () => {
   const token = localStorage.getItem('miniload_token');
@@ -27,11 +27,25 @@ export const connectSocket = () => {
       token,
     },
     autoConnect: true,
-    transports: ['websocket'],
+    transports: ['polling', 'websocket'],
+    reconnection: true,
+    reconnectionAttempts: 10,
+    reconnectionDelay: 1000,
+    reconnectionDelayMax: 5000,
   });
 
   socket.on('connect_error', (error) => {
-    console.error('Socket connection error:', error.message);
+    const msg = error?.message || '';
+    // Fall back cleanly to HTTP long-polling if reverse proxy rejects WebSocket upgrade
+    if (msg.toLowerCase().includes('websocket') && socket?.io?.opts) {
+      socket.io.opts.transports = ['polling'];
+      return;
+    }
+    if (msg.toLowerCase().includes('invalid or expired token')) {
+      socket.disconnect();
+      return;
+    }
+    console.warn('Socket connection retrying:', msg);
   });
 
   return socket;

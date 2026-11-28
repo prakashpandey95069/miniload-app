@@ -1,5 +1,5 @@
 import { createRating, getRatingByBooking, getDriverRatingSummary } from '../models/ratingModel.js';
-import { getBookingById } from '../models/bookingModel.js';
+import { getBookingById, getBookingAccessById } from '../models/bookingModel.js';
 
 export const submitRating = async (req, res) => {
   const bookingId = req.params.bookingId;
@@ -7,12 +7,21 @@ export const submitRating = async (req, res) => {
   const { rating, comment } = req.body || {};
 
   const numericRating = Number(rating);
-  if (!numericRating || numericRating < 1 || numericRating > 5) {
-    return res.status(400).json({ message: 'rating must be a number between 1 and 5' });
+  if (
+    !Number.isInteger(numericRating) ||
+    numericRating < 1 ||
+    numericRating > 5
+  ) {
+    return res.status(400).json({ message: 'rating must be a whole number between 1 and 5' });
   }
 
+  const sanitizedComment =
+    typeof comment === 'string' && comment.trim()
+      ? comment.trim().slice(0, 300)
+      : null;
+
   try {
-    const booking = await getBookingById(bookingId);
+    const booking = await getBookingById(bookingId, customerId);
 
     if (!booking) {
       return res.status(404).json({ message: 'Booking not found' });
@@ -34,7 +43,7 @@ export const submitRating = async (req, res) => {
       customerId,
       driverId: booking.driver_id,
       rating: numericRating,
-      comment,
+      comment: sanitizedComment,
     });
 
     res.status(201).json({ message: 'Rating submitted', rating: newRating });
@@ -46,6 +55,20 @@ export const submitRating = async (req, res) => {
 
 export const getRatingForBooking = async (req, res) => {
   try {
+    const booking = await getBookingAccessById(req.params.bookingId);
+    if (!booking) {
+      return res.status(404).json({ message: 'Booking not found' });
+    }
+
+    const isOwner =
+      req.user.role === 'admin' ||
+      booking.customer_id === req.user.id ||
+      booking.driver_id === req.user.id;
+
+    if (!isOwner) {
+      return res.status(403).json({ message: 'Access denied for this booking rating' });
+    }
+
     const rating = await getRatingByBooking(req.params.bookingId);
     res.status(200).json({ rating: rating || null });
   } catch (error) {

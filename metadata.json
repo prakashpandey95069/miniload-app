@@ -1,0 +1,7 @@
+{
+  "name": "MiniLoad",
+  "description": "MiniLoad hyperlocal mini-truck and cargo logistics platform with real-time driver tracking and booking management.",
+  "requestFramePermissions": [
+    "geolocation"
+  ]
+}

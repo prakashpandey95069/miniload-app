@@ -8,7 +8,7 @@ export const getUserProfile = async (req, res) => {
 
     // Fetch user details excluding password
     const userResult = await pool.query(
-      'SELECT id, name, email, role, created_at FROM users WHERE id = $1',
+      'SELECT id, name, email, role, phone, is_verified, verification_status, created_at FROM users WHERE id = $1',
       [userId]
     );
 

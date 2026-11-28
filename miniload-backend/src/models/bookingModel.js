@@ -22,6 +22,9 @@ export const createBooking = async (bookingData) => {
     isFragile,
     vehicleType,
     estimatedFare,
+    pickupOtp,
+    deliveryOtp,
+    referralDiscount = 0,
   } = bookingData;
 
   const result = await pool.query(
@@ -41,7 +44,10 @@ export const createBooking = async (bookingData) => {
         approx_weight,
         is_fragile,
         vehicle_type,
-        estimated_fare
+        estimated_fare,
+        pickup_otp,
+        delivery_otp,
+        referral_discount
       )
 
      VALUES
@@ -49,7 +55,8 @@ export const createBooking = async (bookingData) => {
         $1, $2, $3,
         $4, $5,
         $6, $7,
-        $8, $9, $10, $11, $12
+        $8, $9, $10, $11, $12,
+        $13, $14, $15
       )
 
      RETURNING *`,
@@ -70,6 +77,9 @@ export const createBooking = async (bookingData) => {
       isFragile,
       vehicleType,
       estimatedFare,
+      pickupOtp || null,
+      deliveryOtp || null,
+      Math.max(0, Math.floor(Number(referralDiscount) || 0)),
     ]
   );
 
@@ -146,8 +156,23 @@ export const assignDriverToBooking = async (
 };
 
 // --------------------------------------------------
-// UPDATE BOOKING STATUS
+// UPDATE BOOKING STATUS (STRICT STATE TRANSITIONS)
 // --------------------------------------------------
+
+export const getBookingForDriverAction = async (
+  bookingId,
+  driverId
+) => {
+  const result = await pool.query(
+    `SELECT *
+     FROM bookings
+     WHERE id = $1
+       AND driver_id = $2`,
+    [bookingId, driverId]
+  );
+
+  return result.rows[0];
+};
 
 export const updateBookingStatus = async (
   bookingId,
@@ -159,8 +184,48 @@ export const updateBookingStatus = async (
      SET status = $1
      WHERE id = $2
        AND driver_id = $3
+       AND (
+         (status = 'accepted' AND $1 = 'picked_up')
+         OR (status = 'picked_up' AND $1 = 'delivered')
+       )
      RETURNING *`,
     [newStatus, bookingId, driverId]
+  );
+
+  return result.rows[0];
+};
+
+// --------------------------------------------------
+// CANCEL BOOKING (PENDING OR ACCEPTED ONLY)
+// --------------------------------------------------
+
+export const cancelBookingByCustomer = async (
+  bookingId,
+  customerId
+) => {
+  const result = await pool.query(
+    `UPDATE bookings
+     SET status = 'cancelled'
+     WHERE id = $1
+       AND customer_id = $2
+       AND status IN ('pending', 'accepted')
+     RETURNING *`,
+    [bookingId, customerId]
+  );
+
+  return result.rows[0];
+};
+
+export const cancelBookingByAdmin = async (
+  bookingId
+) => {
+  const result = await pool.query(
+    `UPDATE bookings
+     SET status = 'cancelled'
+     WHERE id = $1
+       AND status IN ('pending', 'accepted')
+     RETURNING *`,
+    [bookingId]
   );
 
   return result.rows[0];
@@ -198,6 +263,21 @@ export const getBookingById = async (
      WHERE id = $1
        AND customer_id = $2`,
     [bookingId, customerId]
+  );
+
+  return result.rows[0];
+};
+
+// --------------------------------------------------
+// GET BOOKING OWNERSHIP METADATA
+// --------------------------------------------------
+
+export const getBookingAccessById = async (bookingId) => {
+  const result = await pool.query(
+    `SELECT id, customer_id, driver_id, status, vehicle_type
+     FROM bookings
+     WHERE id = $1`,
+    [bookingId]
   );
 
   return result.rows[0];
@@ -290,3 +370,101 @@ export const markBookingPaymentPaid = async (
   return result.rows[0];
 };
 
+// --------------------------------------------------
+// ONLINE PAYMENT ORDER & VERIFICATION
+// --------------------------------------------------
+
+export const saveBookingPaymentOrder = async (
+  bookingId,
+  customerId,
+  paymentOrderId
+) => {
+  const result = await pool.query(
+    `UPDATE bookings
+     SET payment_order_id = $1
+     WHERE id = $2
+       AND customer_id = $3
+       AND status != 'cancelled'
+       AND payment_status != 'paid'
+     RETURNING *`,
+    [paymentOrderId, bookingId, customerId]
+  );
+
+  return result.rows[0];
+};
+
+export const markBookingOnlinePaymentPaid = async (
+  bookingId,
+  customerId,
+  transactionId
+) => {
+  const result = await pool.query(
+    `UPDATE bookings
+     SET
+       payment_status = 'paid',
+       payment_method = 'online',
+       payment_transaction_id = $1,
+       paid_at = NOW()
+     WHERE id = $2
+       AND customer_id = $3
+       AND status != 'cancelled'
+       AND payment_status != 'paid'
+     RETURNING *`,
+    [transactionId, bookingId, customerId]
+  );
+
+  return result.rows[0];
+};
+
+export const saveBookingUpiReference = async (
+  bookingId,
+  customerId,
+  paymentReference
+) => {
+  const result = await pool.query(
+    `UPDATE bookings
+     SET payment_reference = $1
+     WHERE id = $2
+       AND customer_id = $3
+       AND status != 'cancelled'
+       AND payment_status != 'paid'
+     RETURNING *`,
+    [paymentReference, bookingId, customerId]
+  );
+
+  return result.rows[0];
+};
+
+// --------------------------------------------------
+// MARK DRIVER ARRIVING NEAR PICKUP (ONE-SHOT ATOMIC)
+// --------------------------------------------------
+
+export const markPickupArrivedNotified = async (bookingId) => {
+  const result = await pool.query(
+    `UPDATE bookings
+     SET pickup_arrived_notified_at = NOW()
+     WHERE id = $1
+       AND status = 'accepted'
+       AND pickup_arrived_notified_at IS NULL
+     RETURNING *`,
+    [bookingId]
+  );
+
+  return result.rows[0];
+};
+
+// --------------------------------------------------
+// DRIVER COMPLETED TRIPS COUNT (FOR TRUST PROFILE)
+// --------------------------------------------------
+
+export const getDriverCompletedTripsCount = async (driverId) => {
+  const result = await pool.query(
+    `SELECT COUNT(*)::int AS completed_trips
+     FROM bookings
+     WHERE driver_id = $1
+       AND status = 'delivered'`,
+    [driverId]
+  );
+
+  return Number(result.rows[0]?.completed_trips) || 0;
+};

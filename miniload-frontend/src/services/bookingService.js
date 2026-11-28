@@ -1,4 +1,6 @@
-const API_BASE_URL = 'http://localhost:5000/api/bookings';
+import { getApiUrl } from './config';
+
+const API_BASE_URL = getApiUrl('bookings');
 
 // =========================================
 // AUTH HEADERS
@@ -25,6 +27,10 @@ const authHeaders = () => {
 export const estimateFare = async ({
   approxWeight,
   isFragile,
+  pickupLat,
+  pickupLng,
+  dropLat,
+  dropLng,
 }) => {
   const res = await fetch(
     `${API_BASE_URL}/estimate`,
@@ -34,6 +40,10 @@ export const estimateFare = async ({
       body: JSON.stringify({
         approxWeight,
         isFragile,
+        pickupLat,
+        pickupLng,
+        dropLat,
+        dropLng,
       }),
     }
   );
@@ -90,6 +100,10 @@ export const createBooking = async (bookingData) => {
 
       vehicleType:
         bookingData.vehicleType,
+
+      applyReferralCredit: Boolean(
+        bookingData.applyReferralCredit
+      ),
     }),
   });
 
@@ -220,7 +234,8 @@ export const acceptBooking = async (bookingId) => {
 
 export const updateBookingStatus = async (
   bookingId,
-  status
+  status,
+  otp
 ) => {
   if (!bookingId) {
     throw new Error('Booking ID is required');
@@ -230,14 +245,17 @@ export const updateBookingStatus = async (
     throw new Error('Booking status is required');
   }
 
+  const body = { status };
+  if (otp !== undefined && otp !== null && String(otp).trim() !== '') {
+    body.otp = String(otp).trim();
+  }
+
   const res = await fetch(
     `${API_BASE_URL}/${bookingId}/status`,
     {
       method: 'PATCH',
       headers: authHeaders(),
-      body: JSON.stringify({
-        status,
-      }),
+      body: JSON.stringify(body),
     }
   );
 
@@ -307,6 +325,62 @@ export const markPaymentPaid = async (
     throw new Error(
       data.message ||
         'Failed to update payment'
+    );
+  }
+
+  return data;
+};
+
+// =========================================
+// CANCEL BOOKING
+// =========================================
+
+export const cancelBooking = async (bookingId) => {
+  if (!bookingId) {
+    throw new Error('Booking ID is required');
+  }
+
+  const res = await fetch(
+    `${API_BASE_URL}/${bookingId}/cancel`,
+    {
+      method: 'PATCH',
+      headers: authHeaders(),
+    }
+  );
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(
+      data.message || 'Failed to cancel booking'
+    );
+  }
+
+  return data;
+};
+
+// =========================================
+// GET ASSIGNED DRIVER PROFILE FOR BOOKING
+// =========================================
+
+export const getBookingDriverProfile = async (bookingId) => {
+  if (!bookingId) {
+    throw new Error('Booking ID is required');
+  }
+
+  const res = await fetch(
+    `${API_BASE_URL}/${bookingId}/driver-profile`,
+    {
+      method: 'GET',
+      headers: authHeaders(),
+    }
+  );
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(
+      data.message || 'Failed to fetch driver profile'
     );
   }
 

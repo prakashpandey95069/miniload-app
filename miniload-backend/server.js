@@ -1,11 +1,18 @@
 import http from 'http';
+import crypto from 'crypto';
 import { Server } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import app from './src/app.js';
 import pool from './src/config/db.js';
+import { ensureSchemaMigrations } from './src/config/initSchema.js';
 import dotenv from 'dotenv';
 
 import { updateDriverLocation } from './src/models/userModel.js';
+import { markPickupArrivedNotified } from './src/models/bookingModel.js';
+import { calculateDistanceKm } from './src/utils/vehicleMatching.js';
+import { dispatchNotification } from './src/services/notificationService.js';
+
+const PICKUP_ARRIVAL_RADIUS_KM = 0.3;
 
 dotenv.config();
 
@@ -14,22 +21,19 @@ dotenv.config();
 // --------------------------------------------------
 
 if (!process.env.JWT_SECRET) {
-  console.error(
-    '❌ JWT_SECRET is missing in .env file. Server not starting.'
+  console.warn(
+    '⚠️ JWT_SECRET is not set. Generating ephemeral in-memory signing key for this session.'
   );
-
-  process.exit(1);
+  process.env.JWT_SECRET = crypto.randomBytes(32).toString('hex');
 }
 
 if (!process.env.DATABASE_URL) {
-  console.error(
-    '❌ DATABASE_URL is missing in .env file. Server not starting.'
+  console.warn(
+    '⚠️ DATABASE_URL is not set. Running with in-memory mock database.'
   );
-
-  process.exit(1);
 }
 
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 3000;
 
 // --------------------------------------------------
 // HTTP SERVER
@@ -42,12 +46,33 @@ const httpServer = http.createServer(app);
 // --------------------------------------------------
 
 const io = new Server(httpServer, {
+  transports: ['polling', 'websocket'],
+  allowUpgrades: true,
+  pingTimeout: 25000,
+  pingInterval: 20000,
   cors: {
-    origin:
-      process.env.CLIENT_URL ||
-      'http://localhost:5173',
-
+    origin: (origin, callback) => {
+      if (!origin) return callback(null, true);
+      if (process.env.CLIENT_URL && origin === process.env.CLIENT_URL) {
+        return callback(null, true);
+      }
+      try {
+        const parsed = new URL(origin);
+        if (
+          parsed.hostname === 'localhost' ||
+          parsed.hostname === '127.0.0.1' ||
+          parsed.hostname.endsWith('.run.app') ||
+          parsed.hostname.endsWith('.googleusercontent.com')
+        ) {
+          return callback(null, true);
+        }
+      } catch {
+        // invalid origin
+      }
+      return callback(new Error('Origin not allowed by CORS'));
+    },
     methods: ['GET', 'POST'],
+    credentials: true,
   },
 });
 
@@ -200,7 +225,12 @@ io.on('connection', (socket) => {
           `
           SELECT
             id,
-            customer_id
+            customer_id,
+            status,
+            pickup_lat,
+            pickup_lng,
+            pickup_address,
+            pickup_arrived_notified_at
           FROM bookings
           WHERE driver_id = $1
             AND status IN ('accepted', 'picked_up')
@@ -232,6 +262,45 @@ io.on('connection', (socket) => {
               longitude: lng,
             }
           );
+
+        // ------------------------------------------
+        // SERVER-AUTHORITATIVE PICKUP ARRIVAL CHECK (<= 300m, ONE-SHOT)
+        // ------------------------------------------
+
+        if (
+          booking.status === 'accepted' &&
+          !booking.pickup_arrived_notified_at &&
+          booking.pickup_lat !== null &&
+          booking.pickup_lng !== null
+        ) {
+          const pLat = Number(booking.pickup_lat);
+          const pLng = Number(booking.pickup_lng);
+
+          if (Number.isFinite(pLat) && Number.isFinite(pLng)) {
+            const distanceKm = calculateDistanceKm(lat, lng, pLat, pLng);
+
+            if (distanceKm <= PICKUP_ARRIVAL_RADIUS_KM) {
+              const flagged = await markPickupArrivedNotified(booking.id);
+              if (flagged) {
+                const approxMeters = Math.max(10, Math.round(distanceKm * 1000));
+                io.to(`user-${booking.customer_id}`).emit('driver-arriving-pickup', {
+                  bookingId: booking.id,
+                  distanceMeters: approxMeters,
+                });
+
+                void dispatchNotification({
+                  io,
+                  userId: booking.customer_id,
+                  bookingId: booking.id,
+                  eventType: 'driver_arriving_pickup',
+                  title: `Driver arriving near pickup — Booking #${booking.id}`,
+                  body: `${driver.name || 'Your MiniLoad driver'} is within ~${approxMeters}m of pickup. Keep your pickup OTP ready.`,
+                  targetUrl: `/tracking/${booking.id}`,
+                });
+              }
+            }
+          }
+        }
 
       } catch (error) {
         console.error(
@@ -265,6 +334,7 @@ app.set('io', io);
 
 const server = httpServer.listen(PORT, '0.0.0.0', () => {
   console.log(`🚀 Server running on port ${PORT}`);
+  ensureSchemaMigrations();
 });
 
 

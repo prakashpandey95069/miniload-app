@@ -2,9 +2,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Loader2, MapPin } from 'lucide-react';
 
 export default function LocationSearch({
+  id,
   value,
   onChange,
   placeholder = 'Enter location',
+  required = true,
+  hasError = false,
+  describedBy,
+  onBlur,
 }) {
   const [suggestions, setSuggestions] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -108,10 +113,14 @@ export default function LocationSearch({
   return (
     <div ref={wrapperRef} className="relative w-full">
       <input
+        id={id}
         type="text"
-        required
+        required={required}
+        aria-invalid={hasError ? 'true' : undefined}
+        aria-describedby={describedBy || undefined}
         placeholder={placeholder}
         value={value || ''}
+        onBlur={onBlur}
         onChange={(e) => {
           onChange({
             address: e.target.value,
@@ -129,7 +138,11 @@ export default function LocationSearch({
             setShowSuggestions(true);
           }
         }}
-        className="w-full bg-surface-alt rounded-xl px-4 py-3.5 pr-12 text-sm font-medium outline-none border border-transparent focus:border-brand-yellow focus:ring-2 focus:ring-brand-yellow/20 transition"
+        className={`w-full bg-surface-alt rounded-xl px-4 py-3.5 pr-12 text-sm font-medium text-brand-black placeholder:text-muted/75 outline-none border transition ${
+          hasError
+            ? 'border-danger ring-2 ring-danger/15 focus:border-danger'
+            : 'border-transparent focus:border-brand-yellow focus:ring-2 focus:ring-brand-yellow/25'
+        }`}
       />
 
       {loading && (

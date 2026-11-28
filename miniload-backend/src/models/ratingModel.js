@@ -24,3 +24,15 @@ export const getDriverRatingSummary = async (driverId) => {
   );
   return result.rows[0];
 };
+
+export const getRecentDriverReviews = async (driverId, limit = 3) => {
+  const result = await pool.query(
+    `SELECT id, rating, comment, created_at
+     FROM ratings
+     WHERE driver_id = $1
+     ORDER BY created_at DESC
+     LIMIT $2`,
+    [driverId, limit]
+  );
+  return result.rows;
+};

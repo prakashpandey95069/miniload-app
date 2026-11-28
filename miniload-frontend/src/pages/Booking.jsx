@@ -8,12 +8,20 @@ import {
   AlertCircle,
   MapPin,
   Navigation,
+  Gift,
 } from 'lucide-react';
 
 import {
   estimateFare,
   createBooking,
 } from '../services/bookingService';
+import { fetchMyReferrals } from '../services/referralService';
+
+const VEHICLE_IMAGES = {
+  e_rickshaw: '/images/vehicle-erickshaw.jpg',
+  tata_ace: '/images/vehicle-tata-ace.jpg',
+  pickup_8ft: '/images/vehicle-pickup-8ft.jpg',
+};
 
 export default function Booking() {
   const location = useLocation();
@@ -29,12 +37,16 @@ export default function Booking() {
   const [vehicles, setVehicles] = useState([]);
   const [selectedVehicle, setSelectedVehicle] =
     useState(null);
+  const [routeDistanceKm, setRouteDistanceKm] =
+    useState(null);
 
   const [loading, setLoading] = useState(true);
   const [confirming, setConfirming] =
     useState(false);
 
   const [error, setError] = useState('');
+  const [availableCredits, setAvailableCredits] = useState(0);
+  const [useReferralCredit, setUseReferralCredit] = useState(true);
 
   // --------------------------------------------------
   // LOCATION VALIDATION
@@ -72,6 +84,24 @@ export default function Booking() {
       });
     }
   }, [bookingDetails, navigate]);
+
+  useEffect(() => {
+    let mounted = true;
+    fetchMyReferrals()
+      .then((res) => {
+        if (mounted) {
+          const credits = Number(res?.availableCredits) || 0;
+          setAvailableCredits(credits);
+          setUseReferralCredit(credits > 0);
+        }
+      })
+      .catch(() => {
+        // Non-blocking if referral balance fails to load
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   // --------------------------------------------------
   // FETCH VEHICLES
@@ -121,11 +151,36 @@ export default function Booking() {
 
           isFragile:
             bookingDetails.isFragile,
+
+          pickupLat:
+            bookingDetails.pickupLocation?.latitude,
+
+          pickupLng:
+            bookingDetails.pickupLocation?.longitude,
+
+          dropLat:
+            bookingDetails.dropLocation?.latitude,
+
+          dropLng:
+            bookingDetails.dropLocation?.longitude,
         });
 
-        setVehicles(
-          data.vehicles || []
+        const availableVehicles = data.vehicles || [];
+        setVehicles(availableVehicles);
+        setRouteDistanceKm(
+          Number.isFinite(Number(data.distanceKm))
+            ? Number(data.distanceKm)
+            : availableVehicles[0]?.distanceKm ?? null
         );
+
+        if (bookingDetails.vehicleType) {
+          const preferred = availableVehicles.find(
+            (v) => v.type === bookingDetails.vehicleType
+          );
+          if (preferred) {
+            setSelectedVehicle(preferred);
+          }
+        }
 
       } catch (err) {
         setVehicles([]);
@@ -212,6 +267,9 @@ export default function Booking() {
 
         vehicleType:
           selectedVehicle.type,
+
+        applyReferralCredit:
+          availableCredits > 0 && useReferralCredit,
       };
 
       console.log(
@@ -352,22 +410,28 @@ export default function Booking() {
 
           {/* DETAILS */}
 
-          <div className="flex items-center gap-2 mt-4 pt-3 border-t border-surface-alt text-muted text-xs flex-wrap">
-
-            <span className="bg-surface-alt px-2.5 py-1 rounded-full font-semibold">
+          <div className="flex items-center gap-x-2.5 gap-y-1 mt-4 pt-3 border-t border-surface-alt text-muted text-xs flex-wrap tabular-nums">
+            <span className="font-semibold text-brand-black">
               {bookingDetails.goodsCategory}
             </span>
-
-            <span className="bg-surface-alt px-2.5 py-1 rounded-full font-semibold">
-              {bookingDetails.approxWeight} kg
-            </span>
-
-            {bookingDetails.isFragile && (
-              <span className="bg-danger/10 text-danger px-2.5 py-1 rounded-full font-semibold">
-                Fragile
-              </span>
+            <span aria-hidden="true">·</span>
+            <span>{bookingDetails.approxWeight} kg</span>
+            {routeDistanceKm !== null && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-semibold text-brand-black">
+                  ~{routeDistanceKm} km route
+                </span>
+              </>
             )}
-
+            {bookingDetails.isFragile && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-semibold text-danger">
+                  Fragile handling
+                </span>
+              </>
+            )}
           </div>
 
         </div>
@@ -479,27 +543,47 @@ export default function Booking() {
                     }`}
                   >
 
-                    <div>
-
-                      <h3 className="font-display font-bold text-brand-black">
-                        {v.name}
-                      </h3>
-
-                      <p className="text-xs text-muted mt-0.5">
-                        Up to {v.maxWeight} kg
-                      </p>
-
-                      {v.estimatedFare && (
-                        <p className="text-xs text-muted mt-1">
-                          Estimated fare
-                        </p>
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      {VEHICLE_IMAGES[v.type] && (
+                        <div className="w-20 h-15 rounded-xl bg-[#FAF6EE] overflow-hidden shrink-0 border border-black/5">
+                          <img
+                            src={VEHICLE_IMAGES[v.type]}
+                            alt={v.name}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover object-center"
+                            onError={(e) => {
+                              e.currentTarget.style.display = 'none';
+                            }}
+                          />
+                        </div>
                       )}
 
+                      <div className="min-w-0">
+
+                        <h3 className="font-display font-bold text-brand-black">
+                          {v.name}
+                        </h3>
+
+                        <p className="text-xs text-muted mt-0.5 tabular-nums">
+                          Up to {v.maxWeight} kg
+                          {v.distanceKm ? ` · ${v.distanceKm} km` : ''}
+                        </p>
+
+                        {v.fareBreakdown && (
+                          <p className="text-[11px] text-muted mt-1 tabular-nums leading-snug">
+                            Base ₹{v.fareBreakdown.baseFare} + Dist ₹{v.fareBreakdown.distanceCharge} + Load ₹{v.fareBreakdown.weightCharge}
+                            {v.fareBreakdown.fragileCharge > 0
+                              ? ` + Fragile ₹${v.fareBreakdown.fragileCharge}`
+                              : ''}
+                          </p>
+                        )}
+
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2.5 shrink-0 pl-2">
 
-                      <span className="font-display font-extrabold text-brand-black text-lg">
+                      <span className="font-display font-extrabold text-brand-black text-lg tabular-nums">
                         ₹{v.estimatedFare}
                       </span>
 
@@ -515,6 +599,60 @@ export default function Booking() {
 
             </div>
           )}
+
+        {/* ======================================= */}
+        {/* REFERRAL CREDIT REDEMPTION */}
+        {/* ======================================= */}
+
+        {!loading && availableCredits > 0 && selectedVehicle && (
+          (() => {
+            const discountPreview = useReferralCredit
+              ? Math.min(availableCredits, Math.max(0, selectedVehicle.estimatedFare - 20))
+              : 0;
+            const payablePreview = selectedVehicle.estimatedFare - discountPreview;
+
+            return (
+              <div className="bg-white rounded-2xl border border-black/10 p-4 flex items-center justify-between gap-3">
+                <div className="flex items-start gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-brand-yellow/25 text-brand-black flex items-center justify-center shrink-0">
+                    <Gift className="w-4 h-4" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-display font-bold text-sm text-brand-black">
+                      Apply Referral Credit (₹{availableCredits} available)
+                    </p>
+                    <p className="text-xs text-muted mt-0.5 tabular-nums">
+                      {useReferralCredit && discountPreview > 0
+                        ? `Saves ₹${discountPreview} · Payable fare ₹${payablePreview}`
+                        : `Toggle on to save up to ₹${Math.min(availableCredits, Math.max(0, selectedVehicle.estimatedFare - 20))} on this booking`}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={useReferralCredit}
+                  aria-label="Apply referral credit"
+                  onClick={() => setUseReferralCredit((prev) => !prev)}
+                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors focus:outline-none focus:ring-2 focus:ring-brand-yellow focus:ring-offset-2 dark:focus:ring-offset-[#14161D] ${
+                    useReferralCredit
+                      ? 'bg-brand-black border-brand-black dark:bg-brand-yellow/25 dark:border-brand-yellow'
+                      : 'bg-surface-alt border-black/15 dark:bg-surface-alt dark:border-white/25'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 rounded-full transition-transform ${
+                      useReferralCredit
+                        ? 'translate-x-5 bg-brand-yellow'
+                        : 'translate-x-1 bg-white border border-black/15 dark:bg-white/85 dark:border-transparent'
+                    }`}
+                  />
+                </button>
+              </div>
+            );
+          })()
+        )}
 
       </div>
 
@@ -548,7 +686,12 @@ export default function Booking() {
           ) : (
             <>
               <ShieldCheck className="w-5 h-5" />
-              Confirm & search driver
+              {selectedVehicle && availableCredits > 0 && useReferralCredit
+                ? `Confirm & search driver · ₹${
+                    selectedVehicle.estimatedFare -
+                    Math.min(availableCredits, Math.max(0, selectedVehicle.estimatedFare - 20))
+                  }`
+                : 'Confirm & search driver'}
             </>
           )}
 

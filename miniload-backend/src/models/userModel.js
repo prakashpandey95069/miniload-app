@@ -14,14 +14,47 @@ export const createUser = async (name, email, hashedPassword, role, phone) => {
 };
 
 export const findUserByEmail = async (email) => {
-  const result = await pool.query('SELECT * FROM users WHERE email = $1', [email]);
+  const result = await pool.query('SELECT * FROM users WHERE LOWER(email) = LOWER($1)', [email]);
+  return result.rows[0];
+};
+
+export const findUserByPhone = async (digitsOnly) => {
+  const cleanDigits = String(digitsOnly || '').replace(/\D/g, '');
+  if (cleanDigits.length < 7) return null;
+  const lastTen = cleanDigits.slice(-10);
+
+  const result = await pool.query(
+    `SELECT *
+     FROM users
+     WHERE REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g') = $1
+        OR RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 10) = $2
+     ORDER BY id ASC
+     LIMIT 1`,
+    [cleanDigits, lastTen]
+  );
   return result.rows[0];
 };
 
 export const findUserById = async (id) => {
   const result = await pool.query(
-    'SELECT id, name, email, role, phone, is_verified FROM users WHERE id = $1',
+    'SELECT id, name, email, role, phone, is_verified, verification_status, created_at FROM users WHERE id = $1',
     [id]
+  );
+  return result.rows[0];
+};
+
+export const findUserWithPasswordById = async (id) => {
+  const result = await pool.query(
+    'SELECT id, name, email, password, role, phone, is_verified FROM users WHERE id = $1',
+    [id]
+  );
+  return result.rows[0];
+};
+
+export const updateUserPassword = async (id, hashedPassword) => {
+  const result = await pool.query(
+    'UPDATE users SET password = $1 WHERE id = $2 RETURNING id, email',
+    [hashedPassword, id]
   );
   return result.rows[0];
 };

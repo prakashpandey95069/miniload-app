@@ -28,7 +28,7 @@ export default function LocationMap({ height = '280px' }) {
   }, []);
 
   return (
-    <div style={{ height }} className="w-full">
+    <div style={{ height }} className="w-full relative z-0 isolate overflow-hidden">
       <MapContainer
         center={position}
         zoom={14}

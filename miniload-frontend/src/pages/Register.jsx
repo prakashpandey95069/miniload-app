@@ -1,22 +1,31 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
-import { User, Mail, Phone, Lock, UserPlus, Loader2, Package, Truck } from 'lucide-react';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
+import { User, Mail, Phone, Lock, UserPlus, Loader2, Package, Truck, Gift, Eye, EyeOff } from 'lucide-react';
 import { registerUser } from '../services/authService';
 
 export default function Register() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const initialRefCode = (searchParams.get('ref') || '').trim().toUpperCase().slice(0, 16);
+
   const [formData, setFormData] = useState({
     name: '',
     email: '',
     phone: '',
     password: '',
     role: 'customer',
+    referralCode: initialRefCode,
   });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    setFormData({
+      ...formData,
+      [name]: name === 'referralCode' ? value.toUpperCase() : value,
+    });
   };
 
   const handleSubmit = async (e) => {
@@ -34,8 +43,16 @@ export default function Register() {
 
     setLoading(true);
     try {
-      await registerUser(formData);
-      navigate('/login');
+      const data = await registerUser({
+        ...formData,
+        referralCode: formData.referralCode.trim() || undefined,
+      });
+      navigate('/login', {
+        state: {
+          registeredEmail: formData.email.trim(),
+          registrationMessage: data?.message || 'Account created successfully.',
+        },
+      });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -115,16 +132,74 @@ export default function Register() {
           </div>
 
           <div>
-            <label className="flex items-center gap-2 text-sm font-semibold text-brand-black mb-1">
-              <Lock className="w-4 h-4 text-muted" /> Password
+            <label className="flex items-center justify-between text-sm font-semibold text-brand-black mb-1">
+              <span className="flex items-center gap-2">
+                <Lock className="w-4 h-4 text-muted" /> Password
+              </span>
+              {formData.password.length > 0 && (
+                <span
+                  className={`text-xs font-semibold ${
+                    formData.password.length < 6
+                      ? 'text-danger'
+                      : formData.password.length >= 10 &&
+                        /[A-Z]/.test(formData.password) &&
+                        /\d/.test(formData.password)
+                      ? 'text-success'
+                      : 'text-amber-700'
+                  }`}
+                >
+                  {formData.password.length < 6
+                    ? 'Too short'
+                    : formData.password.length >= 10 &&
+                      /[A-Z]/.test(formData.password) &&
+                      /\d/.test(formData.password)
+                    ? 'Strong'
+                    : 'Fair'}
+                </span>
+              )}
+            </label>
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                name="password"
+                autoComplete="new-password"
+                placeholder="At least 6 characters"
+                value={formData.password}
+                onChange={handleChange}
+                className="w-full bg-surface-alt rounded-xl pl-4 pr-11 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-yellow"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-muted hover:text-brand-black hover:bg-black/5 transition"
+              >
+                {showPassword ? (
+                  <EyeOff className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="w-4 h-4" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label className="flex items-center justify-between text-sm font-semibold text-brand-black mb-1">
+              <span className="flex items-center gap-2">
+                <Gift className="w-4 h-4 text-muted" /> Referral Code
+              </span>
+              <span className="text-xs font-medium text-success">
+                Optional · Get ₹75 credit
+              </span>
             </label>
             <input
-              type="password"
-              name="password"
-              placeholder="At least 6 characters"
-              value={formData.password}
+              type="text"
+              name="referralCode"
+              maxLength={16}
+              placeholder="Enter friend's code (e.g. ML7K4P9X)"
+              value={formData.referralCode}
               onChange={handleChange}
-              className="w-full bg-surface-alt rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-yellow"
+              className="w-full bg-surface-alt rounded-xl px-4 py-3 text-sm font-mono uppercase tracking-wider outline-none focus:ring-2 focus:ring-brand-yellow"
             />
           </div>
 

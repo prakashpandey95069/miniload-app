@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:is(.dark, .dark *));
+
 @theme {
   --color-brand-yellow: #FFC900;
   --color-brand-black: #15140F;
@@ -8,7 +10,180 @@
   --color-muted: #6B6459;
   --color-success: #1FAA59;
   --color-danger: #E4483F;
+  --color-card: #FFFFFF;
+  --color-ink: #15140F;
+  --color-border: rgba(21, 20, 15, 0.10);
 
   --font-display: "Outfit", sans-serif;
   --font-body: "Inter", sans-serif;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    background-color: var(--color-surface);
+    color: var(--color-ink);
+  }
+
+  html.dark {
+    color-scheme: dark;
+    --color-surface: #0B0C10;
+    --color-surface-alt: #1E212B;
+    --color-muted: #ACA9A1;
+    --color-success: #2BD474;
+    --color-danger: #FF645C;
+    --color-card: #14161D;
+    --color-ink: #F5F4F0;
+    --color-border: rgba(255, 255, 255, 0.14);
+  }
+
+  body {
+    background-color: var(--color-surface);
+    color: var(--color-ink);
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+
+  html.dark input,
+  html.dark textarea,
+  html.dark select {
+    color: #F5F4F0;
+  }
+
+  html.dark input::placeholder,
+  html.dark textarea::placeholder {
+    color: #8E8B84;
+  }
+
+  .leaflet-container {
+    position: relative;
+    z-index: 0;
+    isolation: isolate;
+  }
+
+  html.dark .leaflet-container {
+    background-color: #0B0C10;
+  }
+
+  html.dark .leaflet-tile-pane {
+    filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.95);
+  }
+
+  html.dark .leaflet-control-attribution {
+    background: rgba(11, 12, 16, 0.85) !important;
+    color: #ACA9A1 !important;
+  }
+
+  html.dark .leaflet-control-attribution a {
+    color: #FFC900 !important;
+  }
+}
+
+/* High-contrast dark palette adaptations for semantic utilities.
+   Uses :where(.dark) (0 specificity) so explicit dark:* utilities (0,2,0) always take precedence. */
+@layer utilities {
+  /* Elevated dark surfaces */
+  :where(.dark) .bg-white {
+    background-color: #14161D;
+  }
+
+  :where(.dark) .bg-white\/95 {
+    background-color: rgba(20, 22, 29, 0.95);
+  }
+
+  :where(.dark) .bg-gray-50 {
+    background-color: #0B0C10;
+  }
+
+  :where(.dark) .bg-\[\#FAF6EE\] {
+    background-color: #1E212B;
+  }
+
+  :where(.dark) .bg-brand-black {
+    background-color: #07080B;
+  }
+
+  /* High-contrast foreground text on dark surfaces (WCAG AAA/AA) */
+  :where(.dark) .text-brand-black,
+  :where(.dark) .text-gray-900,
+  :where(.dark) .text-gray-800,
+  :where(.dark) .text-gray-700 {
+    color: #F5F4F0;
+  }
+
+  :where(.dark) .text-gray-500 {
+    color: #ACA9A1;
+  }
+
+  :where(.dark) .text-gray-400 {
+    color: #B8B5AD;
+  }
+
+  :where(.dark) .text-amber-700,
+  :where(.dark) .text-amber-600 {
+    color: #FFD13B;
+  }
+
+  :where(.dark) .text-blue-600 {
+    color: #60A5FA;
+  }
+
+  :where(.dark) .text-red-600 {
+    color: #FF645C;
+  }
+
+  :where(.dark) .text-black\/20,
+  :where(.dark) .text-black\/25 {
+    color: rgba(255, 255, 255, 0.28);
+  }
+
+  /* Preserve dark charcoal ink (~13:1 contrast) on solid Brand Yellow buttons & badges */
+  :where(.dark) .bg-brand-yellow,
+  :where(.dark) .bg-brand-yellow.text-brand-black,
+  :where(.dark) .bg-brand-yellow .text-brand-black {
+    color: #15140F;
+  }
+
+  /* Vivid yellow icon accent on translucent yellow chips in dark mode */
+  :where(.dark) .bg-brand-yellow\/25.text-brand-black {
+    color: #FFC900;
+  }
+
+  /* Crisp hairline dark borders & dividers */
+  :where(.dark) .border-black\/5,
+  :where(.dark) .border-black\/6,
+  :where(.dark) .border-black\/8,
+  :where(.dark) .border-black\/10,
+  :where(.dark) .border-black\/12,
+  :where(.dark) .border-gray-100 {
+    border-color: rgba(255, 255, 255, 0.12);
+  }
+
+  :where(.dark) .border-black\/15,
+  :where(.dark) .border-gray-300 {
+    border-color: rgba(255, 255, 255, 0.20);
+  }
+
+  :where(.dark) .divide-black\/6 > :not(:last-child),
+  :where(.dark) .divide-black\/8 > :not(:last-child) {
+    border-color: rgba(255, 255, 255, 0.10);
+  }
+
+  :where(.dark) .hover\:border-brand-black\/20:hover {
+    border-color: rgba(255, 255, 255, 0.28);
+  }
+
+  /* Translucent hover & chip fills */
+  :where(.dark) .bg-black\/5,
+  :where(.dark) .hover\:bg-black\/\[0\.02\]:hover,
+  :where(.dark) .hover\:bg-black\/5:hover {
+    background-color: rgba(255, 255, 255, 0.06);
+  }
+
+  :where(.dark) .bg-black\/8,
+  :where(.dark) .bg-black\/10,
+  :where(.dark) .bg-black\/15,
+  :where(.dark) .hover\:bg-black\/8:hover,
+  :where(.dark) .hover\:bg-black\/10:hover {
+    background-color: rgba(255, 255, 255, 0.11);
+  }
 }

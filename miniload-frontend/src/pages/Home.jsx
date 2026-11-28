@@ -4,6 +4,10 @@ import { Truck, Package, MapPin, Loader2 } from "lucide-react";
 
 import LocationMap from "../components/LocationMap";
 import LocationSearch from "../components/LocationSearch";
+import QuickBook from "../components/QuickBook";
+import FeaturesSection from "../components/FeaturesSection";
+import FaqSection from "../components/FaqSection";
+import PromoBanner from "../components/PromoBanner";
 
 const CATEGORIES = [
   { id: "Furniture", label: "Furniture" },
@@ -14,6 +18,8 @@ const CATEGORIES = [
 
 export default function Home() {
   const navigate = useNavigate();
+
+  const [bookingMode, setBookingMode] = useState("quick");
 
   // --------------------------------
   // FORM DATA
@@ -36,11 +42,13 @@ export default function Home() {
   // --------------------------------
   // GET CURRENT LOCATION
   // --------------------------------
-  const getCurrentLocation = () => {
+  const getCurrentLocation = (silent = false) => {
     if (!navigator.geolocation) {
-      setLocationError(
-        "Geolocation is not supported by your browser."
-      );
+      if (!silent) {
+        setLocationError(
+          "Geolocation is not supported by your browser."
+        );
+      }
       return;
     }
 
@@ -118,21 +126,23 @@ export default function Home() {
       // GEOLOCATION ERROR
       // --------------------------------
       (error) => {
-        console.error("Location error:", error);
-
         setLocationLoading(false);
 
-        if (error.code === error.PERMISSION_DENIED) {
+        if (silent) {
+          return;
+        }
+
+        if (error?.code === error?.PERMISSION_DENIED) {
           setLocationError(
-            "Location permission denied. Please allow location access."
+            "Location permission denied. Please allow location access or search your address manually."
           );
-        } else if (error.code === error.TIMEOUT) {
+        } else if (error?.code === error?.TIMEOUT) {
           setLocationError(
-            "Location request timed out."
+            "Location request timed out. Please try again or enter your address."
           );
         } else {
           setLocationError(
-            "Unable to detect your location."
+            "Unable to detect your location. Please search your address manually."
           );
         }
       },
@@ -149,7 +159,7 @@ export default function Home() {
   // AUTO FETCH LOCATION ON PAGE LOAD
   // --------------------------------
   useEffect(() => {
-    getCurrentLocation();
+    getCurrentLocation(true);
   }, []);
 
   // --------------------------------
@@ -206,55 +216,127 @@ export default function Home() {
   return (
     <main className="min-h-screen bg-surface font-body">
 
+      <PromoBanner
+        onBookNow={() => {
+          document
+            .getElementById("quick-book")
+            ?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }}
+      />
+
       {/* ========================================= */}
       {/* HERO */}
       {/* ========================================= */}
 
-      <section className="bg-brand-black px-5 sm:px-8 pt-8 pb-7">
-        <div className="max-w-6xl mx-auto">
+      <section className="bg-white border-b border-black/6 px-5 sm:px-8 py-10 sm:py-14">
+        <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
 
-          <p className="text-brand-yellow font-display font-semibold text-sm tracking-wide">
-            Local goods, sorted
-          </p>
+          <div className="lg:col-span-6">
+            <p className="text-muted font-display font-semibold text-sm">
+              Local goods, sorted
+            </p>
 
-          <h1 className="mt-2 max-w-xl text-white font-display font-extrabold text-3xl sm:text-4xl lg:text-5xl leading-tight">
-            Move it in minutes,
-            <br />
-            not phone calls.
-          </h1>
+            <h1 className="mt-3 max-w-xl text-brand-black font-display font-extrabold text-4xl sm:text-5xl lg:text-[54px] leading-[1.08] tracking-tight text-balance">
+              Move it in minutes,
+              <br />
+              not phone calls.
+            </h1>
 
-          <p className="mt-3 text-white/60 text-sm sm:text-base max-w-md">
-            Find the right vehicle for your goods and book a local
-            delivery without the hassle.
-          </p>
+            <p className="mt-4 text-muted text-base sm:text-lg max-w-md leading-relaxed">
+              Quick, affordable mini-trucks and loaders at your doorstep for
+              furniture, shop stock, and local deliveries.
+            </p>
+
+            <div className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm font-medium text-muted">
+              <span>E-Rickshaw Loader</span>
+              <span aria-hidden="true">·</span>
+              <span>Tata Ace</span>
+              <span aria-hidden="true">·</span>
+              <span>Pickup 8ft Truck</span>
+            </div>
+          </div>
+
+          <div className="lg:col-span-6">
+            <div className="relative overflow-hidden rounded-3xl sm:rounded-l-[160px] sm:rounded-r-3xl bg-surface-alt border border-black/8 aspect-[4/3] w-full">
+              <img
+                src="/images/miniload-hero-fleet.jpg"
+                alt="MiniLoad local delivery fleet featuring an E-Rickshaw Loader, Tata Ace mini-truck, and 8ft Pickup truck with drivers"
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover object-center"
+                onError={(e) => {
+                  e.currentTarget.style.display = "none";
+                }}
+              />
+            </div>
+          </div>
 
         </div>
       </section>
 
 
       {/* ========================================= */}
-      {/* MAP */}
+      {/* QUICK BOOK + MAP WORKSPACE */}
       {/* ========================================= */}
 
-      <section className="px-4 sm:px-6 mt-5">
-        <div className="max-w-6xl mx-auto overflow-hidden rounded-3xl border border-black/5 shadow-lg">
-          <LocationMap height="300px" />
-        </div>
-      </section>
+      <section id="quick-book" className="px-4 sm:px-6 py-8 scroll-mt-20">
+        <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
 
+          {/* LEFT: BOOKING CARD */}
+          <div className="lg:col-span-7 bg-white rounded-3xl border border-black/8 p-5 sm:p-7 flex flex-col justify-between">
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-5 mb-6 border-b border-black/8">
+                <div>
+                  <h2 className="font-display font-extrabold text-xl sm:text-2xl text-brand-black tracking-tight">
+                    {bookingMode === "quick" ? "Quick Book" : "Detailed Load Estimate"}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-muted mt-0.5">
+                    {bookingMode === "quick"
+                      ? "Pick your route and vehicle type to get moving fast."
+                      : "Enter exact load weight and fragility for matched vehicles."}
+                  </p>
+                </div>
 
-      {/* ========================================= */}
-      {/* BOOKING FORM */}
-      {/* ========================================= */}
+                <div
+                  role="tablist"
+                  aria-label="Booking mode"
+                  className="inline-flex items-center p-1 bg-surface-alt rounded-xl shrink-0"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={bookingMode === "quick"}
+                    onClick={() => setBookingMode("quick")}
+                    className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                      bookingMode === "quick"
+                        ? "bg-white text-brand-black shadow-xs"
+                        : "text-muted hover:text-brand-black"
+                    }`}
+                  >
+                    Quick Book
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={bookingMode === "detailed"}
+                    onClick={() => setBookingMode("detailed")}
+                    className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                      bookingMode === "detailed"
+                        ? "bg-white text-brand-black shadow-xs"
+                        : "text-muted hover:text-brand-black"
+                    }`}
+                  >
+                    Detailed Load
+                  </button>
+                </div>
+              </div>
 
-      <section className="px-4 sm:px-6 py-8">
-
-        <div className="max-w-2xl mx-auto">
-
-          <form
-            onSubmit={handleSubmit}
-            className="bg-white rounded-3xl shadow-xl shadow-black/5 border border-black/5 p-5 sm:p-7 space-y-6"
-          >
+              {bookingMode === "quick" ? (
+                <QuickBook
+                  initialPickup={formData.pickup}
+                  initialPickupLocation={formData.pickupLocation}
+                />
+              ) : (
+                <form onSubmit={handleSubmit} className="space-y-6">
 
             {/* ========================================= */}
             {/* ROUTE */}
@@ -262,7 +344,7 @@ export default function Home() {
 
             <div>
 
-              <p className="text-xs font-bold text-muted uppercase tracking-wider mb-3">
+              <p className="text-sm font-display font-bold text-brand-black mb-3">
                 Route
               </p>
 
@@ -310,7 +392,7 @@ export default function Home() {
 
                     <button
                       type="button"
-                      onClick={getCurrentLocation}
+                      onClick={() => getCurrentLocation(false)}
                       disabled={locationLoading}
                       title="Use current location"
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-brand-black hover:text-brand-yellow transition z-10"
@@ -544,11 +626,24 @@ export default function Home() {
 
             </div>
 
-          </form>
+                </form>
+              )}
+            </div>
+          </div>
+
+          {/* RIGHT: LIVE COVERAGE MAP */}
+          <div className="lg:col-span-5 overflow-hidden rounded-3xl border border-black/8 bg-white relative min-h-[340px]">
+            <div className="w-full h-[340px] lg:absolute lg:inset-0 lg:h-full">
+              <LocationMap height="100%" />
+            </div>
+          </div>
 
         </div>
-
       </section>
+
+      <FeaturesSection />
+
+      <FaqSection />
 
     </main>
   );

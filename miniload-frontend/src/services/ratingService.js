@@ -1,4 +1,6 @@
-const API_BASE_URL = 'http://localhost:5000/api/ratings';
+import { getApiUrl } from './config';
+
+const API_BASE_URL = getApiUrl('ratings');
 
 const authHeaders = () => {
   const token = localStorage.getItem('miniload_token');

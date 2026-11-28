@@ -1,13 +1,20 @@
 import React from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 
 export default function ProtectedRoute({ children, allowedRoles }) {
+  const location = useLocation();
   const token = localStorage.getItem('miniload_token');
-  const user = JSON.parse(localStorage.getItem('miniload_user') || 'null');
+  let user = null;
 
-  // Login nahi hai to seedha login page pe bhejo
+  try {
+    user = JSON.parse(localStorage.getItem('miniload_user') || 'null');
+  } catch {
+    user = null;
+  }
+
+  // Login nahi hai to seedha login page pe bhejo (original route preserve karke)
   if (!token || !user) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login" replace state={{ from: location }} />;
   }
 
   // Agar specific roles allowed hain aur is user ka role match nahi karta

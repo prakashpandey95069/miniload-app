@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { QRCodeSVG } from 'qrcode.react';
 import {
   IndianRupee,
   CheckCircle2,
@@ -8,8 +7,6 @@ import {
   Loader2,
   AlertCircle,
   Navigation,
-  ShieldAlert,
-  Truck,
   Phone,
   RefreshCw,
   WalletCards,
@@ -17,19 +14,9 @@ import {
   Smartphone,
   CreditCard,
   ExternalLink,
+  KeyRound,
+  Route as RouteIcon,
 } from 'lucide-react';
-
-import {
-  MapContainer,
-  TileLayer,
-  Marker,
-  Popup,
-  Polyline,
-  useMap,
-} from 'react-leaflet';
-
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
 
 import {
   getAvailableBookings,
@@ -41,107 +28,12 @@ import {
 
 import { useAuth } from '../../context/AuthContext';
 import { connectSocket } from '../../services/socket';
-import { getRoute } from '../../services/routeService';
-
-// --------------------------------------------------
-// LEAFLET DEFAULT ICON
-// --------------------------------------------------
-
-delete L.Icon.Default.prototype._getIconUrl;
-
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl:
-    'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon-2x.png',
-
-  iconUrl:
-    'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon.png',
-
-  shadowUrl:
-    'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png',
-});
-
-// --------------------------------------------------
-// DRIVER ICON
-// --------------------------------------------------
-
-const driverIcon = L.divIcon({
-  className: '',
-  html: `
-    <div style="
-      width:42px;
-      height:42px;
-      background:#FFC900;
-      border:4px solid #15140F;
-      border-radius:50%;
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      font-size:20px;
-      box-shadow:0 3px 10px rgba(0,0,0,0.3);
-    ">
-      🚚
-    </div>
-  `,
-  iconSize: [42, 42],
-  iconAnchor: [21, 21],
-});
-
-// --------------------------------------------------
-// MAP CONTROLLER
-// --------------------------------------------------
-
-function DriverMapController({
-  driverLocation,
-  pickup,
-  drop,
-}) {
-  const map = useMap();
-
-  useEffect(() => {
-    const points = [];
-
-    if (driverLocation) {
-      points.push([
-        driverLocation.lat,
-        driverLocation.lng,
-      ]);
-    }
-
-    if (pickup) {
-      points.push([
-        pickup.lat,
-        pickup.lng,
-      ]);
-    }
-
-    if (drop) {
-      points.push([
-        drop.lat,
-        drop.lng,
-      ]);
-    }
-
-    if (points.length === 0) return;
-
-    if (points.length === 1) {
-      map.setView(points[0], 14);
-      return;
-    }
-
-    const bounds = L.latLngBounds(points);
-
-    map.fitBounds(bounds, {
-      padding: [40, 40],
-    });
-  }, [
-    driverLocation,
-    pickup,
-    drop,
-    map,
-  ]);
-
-  return null;
-}
+import { buildGoogleMapsDirectionsUrl } from '../../services/routeService';
+import DriverKycForm from '../../components/DriverKycForm';
+import DriverRouteOptimizer from '../../components/DriverRouteOptimizer';
+import PushOptInBanner from '../../components/PushOptInBanner';
+import ProfileNotificationSettings from '../../components/ProfileNotificationSettings';
+import ReferralRewardsCard from '../../components/ReferralRewardsCard';
 
 // --------------------------------------------------
 // STATUS
@@ -174,18 +66,14 @@ export default function DriverDashboard() {
 
   const [refreshing, setRefreshing] = useState(false);
 
-  const [upiBooking, setUpiBooking] = useState(null);
+  const [otpInputs, setOtpInputs] = useState({});
   // --------------------------------------------------
   // DRIVER LIVE LOCATION
   // --------------------------------------------------
 
   const [driverLocation, setDriverLocation] =
     useState(null);
-
-  const [route, setRoute] = useState(null);
-  const [routeLoading, setRouteLoading] = useState(false);
-  const [routeUpdatedAt, setRouteUpdatedAt] = useState(null);
-  const lastRoutedLocation = React.useRef(null);
+  const [previewTrip, setPreviewTrip] = useState(null);
 
   // --------------------------------------------------
   // LOAD DATA
@@ -320,6 +208,61 @@ export default function DriverDashboard() {
             booking.id !== bookingId
         )
       );
+      setPreviewTrip((prev) =>
+        prev && prev.id === bookingId ? null : prev
+      );
+    };
+
+    const handleBookingCancelled = (cancelledBooking) => {
+      if (!cancelledBooking?.id) return;
+
+      setAvailable((prev) =>
+        prev.filter((booking) => booking.id !== cancelledBooking.id)
+      );
+
+      setMyTrips((prev) =>
+        prev.map((trip) =>
+          trip.id === cancelledBooking.id
+            ? { ...trip, status: 'cancelled' }
+            : trip
+        )
+      );
+
+      setPreviewTrip((prev) =>
+        prev && prev.id === cancelledBooking.id ? null : prev
+      );
+    };
+
+    const handleUpiReferenceSubmitted = ({ bookingId, paymentReference }) => {
+      if (!bookingId) return;
+      setMyTrips((prev) =>
+        prev.map((trip) =>
+          String(trip.id) === String(bookingId)
+            ? { ...trip, payment_reference: paymentReference }
+            : trip
+        )
+      );
+    };
+
+    const handlePaymentCompleted = ({
+      bookingId,
+      paymentStatus,
+      paymentMethod,
+      paidAt,
+    }) => {
+      if (!bookingId) return;
+      setMyTrips((prev) =>
+        prev.map((trip) =>
+          String(trip.id) === String(bookingId)
+            ? {
+                ...trip,
+                payment_status: paymentStatus || 'paid',
+                payment_method: paymentMethod || trip.payment_method,
+                paid_at: paidAt || trip.paid_at,
+              }
+            : trip
+        )
+      );
     };
 
     socket.on(
@@ -330,6 +273,21 @@ export default function DriverDashboard() {
     socket.on(
       'booking-taken',
       handleBookingTaken
+    );
+
+    socket.on(
+      'booking-cancelled',
+      handleBookingCancelled
+    );
+
+    socket.on(
+      'upi-reference-submitted',
+      handleUpiReferenceSubmitted
+    );
+
+    socket.on(
+      'payment-completed',
+      handlePaymentCompleted
     );
 
     // ----------------------------------------------
@@ -371,14 +329,13 @@ export default function DriverDashboard() {
         },
 
         (locationError) => {
-          console.error(
-            'Location error:',
-            locationError
+          console.warn(
+            'Driver geolocation unavailable:',
+            locationError?.code,
+            locationError?.message
           );
 
-          if (
-            locationError.code === 1
-          ) {
+          if (locationError?.code === 1) {
             setError(
               'Please allow location access to use live tracking.'
             );
@@ -410,6 +367,21 @@ export default function DriverDashboard() {
         'booking-taken',
         handleBookingTaken
       );
+
+      socket.off(
+        'booking-cancelled',
+        handleBookingCancelled
+      );
+
+      socket.off(
+        'upi-reference-submitted',
+        handleUpiReferenceSubmitted
+      );
+
+      socket.off(
+        'payment-completed',
+        handlePaymentCompleted
+      );
     };
   }, [user?.is_verified]);
 
@@ -423,7 +395,7 @@ export default function DriverDashboard() {
 
     try {
       await acceptBooking(id);
-
+      setPreviewTrip((prev) => (prev && prev.id === id ? null : prev));
       await loadData();
     } catch (err) {
       setError(err.message);
@@ -438,12 +410,23 @@ export default function DriverDashboard() {
 
   const handleStatusUpdate = async (
     id,
-    currentStatus
+    currentStatus,
+    requiresOtp = false
   ) => {
     const nextStatus =
       NEXT_STATUS[currentStatus];
 
     if (!nextStatus) return;
+
+    const enteredOtp = (otpInputs[id] || '').trim();
+    if (requiresOtp && !/^\d{4}$/.test(enteredOtp)) {
+      setError(
+        nextStatus === 'picked_up'
+          ? 'Enter the 4-digit Pickup OTP from the customer before marking picked up.'
+          : 'Enter the 4-digit Delivery OTP from the customer before marking delivered.'
+      );
+      return;
+    }
 
     setActionLoadingId(id);
     setError('');
@@ -451,11 +434,11 @@ export default function DriverDashboard() {
     try {
       await updateBookingStatus(
         id,
-        nextStatus
+        nextStatus,
+        requiresOtp ? enteredOtp : undefined
       );
 
-      setRoute(null);
-      lastRoutedLocation.current = null;
+      setOtpInputs((prev) => ({ ...prev, [id]: '' }));
       await loadData();
     } catch (err) {
       setError(err.message);
@@ -483,55 +466,14 @@ export default function DriverDashboard() {
   };
 
   // --------------------------------------------------
-  // HELPERS
-  // --------------------------------------------------
-
-  const openNavigation = (lat, lng) => {
-    if (!Number.isFinite(Number(lat)) || !Number.isFinite(Number(lng))) {
-      return;
-    }
-
-    const url = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
-    window.open(url, '_blank', 'noopener,noreferrer');
-  };
-
-  // --------------------------------------------------
-  // VERIFICATION
-  // --------------------------------------------------
-
-  if (!user?.is_verified) {
-    return (
-      <div className="min-h-screen bg-surface font-body flex items-center justify-center p-6">
-
-        <div className="bg-white rounded-3xl shadow-lg p-8 max-w-sm text-center space-y-3">
-
-          <ShieldAlert
-            className="w-12 h-12 text-brand-yellow mx-auto"
-          />
-
-          <h2 className="font-display font-bold text-xl text-brand-black">
-            Verification pending
-          </h2>
-
-          <p className="text-sm text-muted">
-            Your driver account is under review.
-            You'll be able to accept requests once
-            an admin approves it.
-          </p>
-
-        </div>
-      </div>
-    );
-  }
-
-  // --------------------------------------------------
   // STATS
   // --------------------------------------------------
 
   const activeTrips =
     myTrips.filter(
       (trip) =>
-        trip.status !== 'delivered'
+        trip.status === 'accepted' ||
+        trip.status === 'picked_up'
     );
 
   const pendingPaymentTrips =
@@ -574,175 +516,13 @@ export default function DriverDashboard() {
   const activeTrip =
     activeTrips[0] || null;
 
-  const pickup =
-    activeTrip &&
-    Number.isFinite(
-      Number(
-        activeTrip.pickup_lat
-      )
-    ) &&
-    Number.isFinite(
-      Number(
-        activeTrip.pickup_lng
-      )
-    )
-      ? {
-          lat: Number(
-            activeTrip.pickup_lat
-          ),
-          lng: Number(
-            activeTrip.pickup_lng
-          ),
-        }
-      : null;
-
-  const drop =
-    activeTrip &&
-    Number.isFinite(
-      Number(
-        activeTrip.drop_lat
-      )
-    ) &&
-    Number.isFinite(
-      Number(
-        activeTrip.drop_lng
-      )
-    )
-      ? {
-          lat: Number(
-            activeTrip.drop_lat
-          ),
-          lng: Number(
-            activeTrip.drop_lng
-          ),
-        }
-      : null;
-
-  const mapCenter =
-    driverLocation ||
-    pickup ||
-    drop || {
-      lat: 27.4924,
-      lng: 77.6737,
-    };
-
   // --------------------------------------------------
-  // REAL ROAD ROUTE + ETA
+  // VERIFICATION / DRIVER KYC
   // --------------------------------------------------
 
-  const calculateDriverRoute = async (force = false) => {
-    if (!activeTrip || !driverLocation) return;
-
-    const destination =
-      activeTrip.status === 'picked_up'
-        ? drop
-        : pickup;
-
-    if (!destination) return;
-
-    if (!force && lastRoutedLocation.current) {
-      const latDiff = Math.abs(
-        driverLocation.lat - lastRoutedLocation.current.lat
-      );
-      const lngDiff = Math.abs(
-        driverLocation.lng - lastRoutedLocation.current.lng
-      );
-
-      // Roughly 30m movement threshold.
-      if (latDiff < 0.0003 && lngDiff < 0.0003) return;
-    }
-
-    setRouteLoading(true);
-
-    try {
-      const routes = await getRoute({
-        start: driverLocation,
-        end: destination,
-        alternatives: true,
-      });
-
-      if (!routes.length) {
-        throw new Error('No route found.');
-      }
-
-      setRoute({
-        routes,
-        selected: routes[0],
-        phase: activeTrip.status === 'picked_up' ? 'delivery' : 'pickup',
-      });
-
-      lastRoutedLocation.current = driverLocation;
-      setRouteUpdatedAt(new Date());
-    } catch (err) {
-      console.error('Route error:', err);
-      setError('Unable to calculate road route right now.');
-    } finally {
-      setRouteLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (!activeTrip || !driverLocation) {
-      setRoute(null);
-      lastRoutedLocation.current = null;
-      return;
-    }
-
-    const timer = setTimeout(() => {
-      calculateDriverRoute();
-    }, 700);
-
-    return () => clearTimeout(timer);
-  }, [
-    activeTrip?.id,
-    activeTrip?.status,
-    driverLocation?.lat,
-    driverLocation?.lng,
-    pickup?.lat,
-    pickup?.lng,
-    drop?.lat,
-    drop?.lng,
-  ]);
-
-  const selectedRoute = route?.selected || null;
-
-  const formatDistance = (meters) => {
-    const value = Number(meters);
-    if (!Number.isFinite(value) || value <= 0) return '0 m';
-    if (value < 1000) return `${Math.round(value)} m`;
-    return `${(value / 1000).toFixed(1)} km`;
-  };
-
-  const formatDuration = (seconds) => {
-    const value = Number(seconds);
-    if (!Number.isFinite(value) || value <= 0) return '0 min';
-
-    const minutes = Math.ceil(value / 60);
-    if (minutes < 60) return `${minutes} min`;
-
-    const hours = Math.floor(minutes / 60);
-    const remaining = minutes % 60;
-    return remaining === 0
-      ? `${hours} hr`
-      : `${hours} hr ${remaining} min`;
-  };
-
-  const getArrivalTime = (seconds) => {
-    const value = Number(seconds);
-    if (!Number.isFinite(value) || value < 0) return '--';
-
-    const arrival = new Date(Date.now() + value * 1000);
-    return arrival.toLocaleTimeString('en-IN', {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  };
-
-  // --------------------------------------------------
-  // ROUTE DATA
-  // --------------------------------------------------
-
-  const routePoints = selectedRoute?.geometry || [];
+  if (!user?.is_verified) {
+    return <DriverKycForm />;
+  }
 
     // --------------------------------------------------
   // UI
@@ -780,6 +560,8 @@ export default function DriverDashboard() {
       </div>
 
       <div className="max-w-2xl mx-auto px-4 -mt-10 relative z-10 space-y-5 pb-10">
+
+        <PushOptInBanner />
 
         {/* STATS */}
 
@@ -877,257 +659,12 @@ export default function DriverDashboard() {
                   Your active trip
                 </h3>
 
-                {/* REAL-TIME ETA */}
-
-                {selectedRoute && (
-                  <div className="bg-white rounded-2xl p-4 shadow-sm mb-4 border border-brand-yellow/40">
-                    <div className="flex items-center justify-between mb-3">
-                      <div>
-                        <p className="text-xs text-muted">
-                          {route.phase === 'delivery'
-                            ? 'Estimated delivery'
-                            : 'Estimated arrival at pickup'}
-                        </p>
-                        <p className="text-2xl font-display font-extrabold text-brand-black mt-1">
-                          {formatDuration(selectedRoute.duration)}
-                        </p>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-xs text-muted">Arrival</p>
-                        <p className="font-display font-bold text-brand-black">
-                          {getArrivalTime(selectedRoute.duration)}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2">
-                      <div className="bg-surface-alt rounded-xl p-3">
-                        <p className="text-[11px] text-muted">Distance</p>
-                        <p className="font-display font-bold mt-1">
-                          {formatDistance(selectedRoute.distance)}
-                        </p>
-                      </div>
-                      <div className="bg-surface-alt rounded-xl p-3">
-                        <p className="text-[11px] text-muted">Travel time</p>
-                        <p className="font-display font-bold mt-1">
-                          {formatDuration(selectedRoute.duration)}
-                        </p>
-                      </div>
-                    </div>
-
-                    <p className="text-[11px] text-muted text-center mt-3">
-                      {routeLoading
-                        ? 'Updating route...'
-                        : routeUpdatedAt
-                        ? 'Route updated just now'
-                        : 'Recommended road route'}
-                    </p>
-                  </div>
-                )}
-
-                {/* LIVE MAP */}
-
-                <div className="bg-white rounded-3xl overflow-hidden shadow-sm mb-4">
-
-                  <div className="px-5 py-4 flex items-center justify-between">
-
-                    <div>
-
-                      <h3 className="font-display font-bold text-brand-black">
-                        Live navigation
-                      </h3>
-
-                      <p className="text-xs text-muted mt-1">
-                        Your location is being updated live
-                      </p>
-
-                    </div>
-
-                    <div className="flex items-center gap-1 text-success text-xs font-semibold">
-
-                      <span className="w-2 h-2 bg-success rounded-full animate-pulse" />
-
-                      LIVE
-
-                    </div>
-
-                  </div>
-
-                  <div className="h-[350px] w-full">
-
-                    {pickup || drop || driverLocation ? (
-
-                      <MapContainer
-                        center={[
-                          mapCenter.lat,
-                          mapCenter.lng,
-                        ]}
-                        zoom={13}
-                        scrollWheelZoom={true}
-                        className="h-full w-full"
-                      >
-
-                        <TileLayer
-                          attribution='&copy; OpenStreetMap contributors'
-                          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                        />
-
-                        <DriverMapController
-                          driverLocation={
-                            driverLocation
-                          }
-                          pickup={pickup}
-                          drop={drop}
-                        />
-
-                        {/* DRIVER */}
-
-                        {driverLocation && (
-                          <Marker
-                            position={[
-                              driverLocation.lat,
-                              driverLocation.lng,
-                            ]}
-                            icon={driverIcon}
-                          >
-
-                            <Popup>
-                              <strong>
-                                You
-                              </strong>
-
-                              <br />
-
-                              Current location
-                            </Popup>
-
-                          </Marker>
-                        )}
-
-                        {/* PICKUP */}
-
-                        {pickup && (
-                          <Marker
-                            position={[
-                              pickup.lat,
-                              pickup.lng,
-                            ]}
-                          >
-
-                            <Popup>
-
-                              <strong>
-                                Customer Pickup
-                              </strong>
-
-                              <br />
-
-                              {activeTrip.pickup_address}
-
-                            </Popup>
-
-                          </Marker>
-                        )}
-
-                        {/* DROP */}
-
-                        {drop && (
-                          <Marker
-                            position={[
-                              drop.lat,
-                              drop.lng,
-                            ]}
-                          >
-
-                            <Popup>
-
-                              <strong>
-                                Destination
-                              </strong>
-
-                              <br />
-
-                              {activeTrip.drop_address}
-
-                            </Popup>
-
-                          </Marker>
-                        )}
-
-                        {/* ROUTE */}
-
-                        {routePoints.length > 1 && (
-                          <Polyline
-                            positions={routePoints}
-                            pathOptions={{
-                              color: '#FFC900',
-                              weight: 6,
-                              opacity: 0.9,
-                            }}
-                          />
-                        )}
-
-                      </MapContainer>
-
-                    ) : (
-
-                      <div className="h-full flex flex-col items-center justify-center bg-surface-alt text-center p-6">
-
-                        <MapPin className="w-10 h-10 text-muted mb-3" />
-
-                        <p className="font-semibold text-brand-black">
-                          Map location unavailable
-                        </p>
-
-                        <p className="text-xs text-muted mt-1">
-                          Booking coordinates are not available yet.
-                        </p>
-
-                      </div>
-
-                    )}
-
-                  </div>
-
-                  {/* MAP INFO */}
-
-                  <div className="px-5 py-4 flex flex-wrap gap-4 text-xs text-muted">
-
-                    {driverLocation && (
-                      <div className="flex items-center gap-2">
-
-                        <span className="text-base">
-                          🚚
-                        </span>
-
-                        Your location
-
-                      </div>
-                    )}
-
-                    {pickup && (
-                      <div className="flex items-center gap-2">
-
-                        <span className="w-3 h-3 bg-brand-yellow rounded-full" />
-
-                        Pickup
-
-                      </div>
-                    )}
-
-                    {drop && (
-                      <div className="flex items-center gap-2">
-
-                        <span className="w-3 h-3 bg-brand-black rounded-full" />
-
-                        Destination
-
-                      </div>
-                    )}
-
-                  </div>
-
-                </div>
+                {/* TRAFFIC-AWARE ROUTE OPTIMIZER (GOOGLE MAPS PLATFORM) */}
+
+                <DriverRouteOptimizer
+                  trip={activeTrip}
+                  driverLocation={driverLocation}
+                />
 
                 {/* ACTIVE TRIP CARD */}
 
@@ -1175,33 +712,37 @@ export default function DriverDashboard() {
                       </div>
 
                       <div className="grid grid-cols-2 gap-2 mb-3">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            openNavigation(
-                              trip.pickup_lat,
-                              trip.pickup_lng
-                            )
-                          }
+                        <a
+                          href={buildGoogleMapsDirectionsUrl({
+                            origin: driverLocation,
+                            destination: {
+                              lat: trip.pickup_lat,
+                              lng: trip.pickup_lng,
+                            },
+                          })}
+                          target="_blank"
+                          rel="noopener noreferrer"
                           className="border border-brand-black text-brand-black py-2.5 rounded-xl text-xs font-display font-bold flex items-center justify-center gap-2"
                         >
                           <Navigation className="w-4 h-4" />
                           Pickup
-                        </button>
+                        </a>
 
-                        <button
-                          type="button"
-                          onClick={() =>
-                            openNavigation(
-                              trip.drop_lat,
-                              trip.drop_lng
-                            )
-                          }
+                        <a
+                          href={buildGoogleMapsDirectionsUrl({
+                            origin: driverLocation,
+                            destination: {
+                              lat: trip.drop_lat,
+                              lng: trip.drop_lng,
+                            },
+                          })}
+                          target="_blank"
+                          rel="noopener noreferrer"
                           className="border border-brand-yellow bg-brand-yellow/20 text-brand-black py-2.5 rounded-xl text-xs font-display font-bold flex items-center justify-center gap-2"
                         >
                           <ExternalLink className="w-4 h-4" />
                           Destination
-                        </button>
+                        </a>
                       </div>
 
                       {trip.customer_phone && (
@@ -1214,30 +755,71 @@ export default function DriverDashboard() {
                         </a>
                       )}
 
-                      <button
-                        onClick={() =>
-                          handleStatusUpdate(
-                            trip.id,
-                            trip.status
-                          )
-                        }
-                        disabled={
-                          actionLoadingId ===
-                          trip.id
-                        }
-                        className="w-full bg-brand-yellow disabled:opacity-50 text-brand-black font-display font-bold py-2.5 rounded-xl text-sm flex items-center justify-center gap-2"
-                      >
+                      {(() => {
+                        const requiresOtp =
+                          (trip.status === 'accepted' && trip.requires_pickup_otp) ||
+                          (trip.status === 'picked_up' && trip.requires_delivery_otp);
+                        const otpLabel =
+                          trip.status === 'accepted'
+                            ? 'Customer Pickup OTP'
+                            : 'Customer Delivery OTP';
 
-                        {actionLoadingId ===
-                        trip.id ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          STATUS_LABEL[
-                            trip.status
-                          ]
-                        )}
+                        return (
+                          <div className="space-y-2.5">
+                            {requiresOtp && (
+                              <div className="bg-surface-alt rounded-xl p-3">
+                                <label
+                                  htmlFor={`handover-otp-${trip.id}`}
+                                  className="flex items-center gap-1.5 text-xs font-semibold text-brand-black mb-1.5"
+                                >
+                                  <KeyRound className="w-3.5 h-3.5 text-brand-black" />
+                                  {otpLabel} (4 digits)
+                                </label>
+                                <input
+                                  id={`handover-otp-${trip.id}`}
+                                  type="text"
+                                  inputMode="numeric"
+                                  maxLength={4}
+                                  placeholder="Enter 4-digit OTP"
+                                  value={otpInputs[trip.id] || ''}
+                                  onChange={(e) => {
+                                    const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 4);
+                                    setOtpInputs((prev) => ({
+                                      ...prev,
+                                      [trip.id]: digitsOnly,
+                                    }));
+                                  }}
+                                  className="w-full bg-white rounded-lg px-3.5 py-2.5 text-sm font-display font-bold tracking-[0.25em] text-brand-black placeholder:tracking-normal placeholder:font-normal placeholder:text-muted outline-none border border-black/10 focus:border-brand-yellow focus:ring-2 focus:ring-brand-yellow/30 tabular-nums"
+                                />
+                              </div>
+                            )}
 
-                      </button>
+                            <button
+                              onClick={() =>
+                                handleStatusUpdate(
+                                  trip.id,
+                                  trip.status,
+                                  requiresOtp
+                                )
+                              }
+                              disabled={
+                                actionLoadingId ===
+                                trip.id
+                              }
+                              className="w-full bg-brand-yellow disabled:opacity-50 text-brand-black font-display font-bold py-2.5 rounded-xl text-sm flex items-center justify-center gap-2"
+                            >
+                              {actionLoadingId ===
+                              trip.id ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : requiresOtp ? (
+                                `Verify OTP & ${STATUS_LABEL[trip.status]}`
+                              ) : (
+                                STATUS_LABEL[trip.status]
+                              )}
+                            </button>
+                          </div>
+                        );
+                      })()}
 
                     </div>
 
@@ -1295,9 +877,19 @@ export default function DriverDashboard() {
 
                     <div className="bg-surface-alt rounded-2xl p-4 mb-4">
                       <p className="text-xs text-muted">Amount to collect</p>
-                      <p className="text-3xl font-display font-extrabold text-brand-black mt-1">
+                      <p className="text-3xl font-display font-extrabold text-brand-black mt-1 tabular-nums">
                         ₹{trip.estimated_fare}
                       </p>
+                      {trip.payment_reference && (
+                        <div className="mt-3 pt-2.5 border-t border-black/8">
+                          <p className="text-[11px] text-muted">
+                            Customer submitted UPI UTR Reference
+                          </p>
+                          <p className="font-display font-bold text-sm text-success mt-0.5 tabular-nums">
+                            {trip.payment_reference}
+                          </p>
+                        </div>
+                      )}
                     </div>
 
                     <div className="text-xs text-muted mb-4 flex items-start gap-2">
@@ -1422,6 +1014,15 @@ export default function DriverDashboard() {
                 New requests ({available.length})
               </h3>
 
+              {previewTrip && (
+                <DriverRouteOptimizer
+                  trip={previewTrip}
+                  driverLocation={driverLocation}
+                  isPreview={true}
+                  onClosePreview={() => setPreviewTrip(null)}
+                />
+              )}
+
               {available.length === 0 && (
                 <p className="text-sm text-muted bg-white p-5 rounded-2xl text-center">
                   No new requests right now.
@@ -1430,79 +1031,105 @@ export default function DriverDashboard() {
 
               <div className="space-y-3">
 
-                {available.map((request) => (
+                {available.map((request) => {
+                  const isPreviewing = previewTrip?.id === request.id;
 
-                  <div
-                    key={request.id}
-                    className="bg-white rounded-2xl p-4 shadow-sm"
-                  >
-
-                    <div className="flex items-center justify-between mb-2">
-
-                      <span className="text-xs font-semibold text-muted">
-                        #{request.id}
-                      </span>
-
-                      <span className="font-display font-extrabold text-brand-black">
-                        ₹{request.estimated_fare}
-                      </span>
-
-                    </div>
-
-                    <div className="flex items-center gap-2 text-sm text-brand-black mb-1">
-
-                      <Package className="w-4 h-4" />
-
-                      {request.goods_category}
-                      {' '}
-                      ({request.approx_weight} kg)
-
-                      {request.is_fragile && (
-                        <span className="text-danger text-xs font-semibold">
-                          • Fragile
-                        </span>
-                      )}
-
-                    </div>
-
-                    <div className="flex items-center gap-2 text-xs text-muted mb-3">
-
-                      <MapPin className="w-3.5 h-3.5" />
-
-                      {request.pickup_address}
-                      {' → '}
-                      {request.drop_address}
-
-                    </div>
-
-                    <button
-                      onClick={() =>
-                        handleAccept(
-                          request.id
-                        )
-                      }
-                      disabled={
-                        actionLoadingId ===
-                        request.id
-                      }
-                      className="w-full bg-brand-black disabled:opacity-50 text-white font-display font-bold py-2.5 rounded-xl text-sm flex items-center justify-center gap-2"
+                  return (
+                    <div
+                      key={request.id}
+                      className={`bg-white rounded-2xl p-4 shadow-sm border transition-colors ${
+                        isPreviewing
+                          ? 'border-brand-yellow'
+                          : 'border-transparent'
+                      }`}
                     >
 
-                      {actionLoadingId ===
-                      request.id ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <>
-                          <CheckCircle2 className="w-4 h-4" />
-                          Accept
-                        </>
-                      )}
+                      <div className="flex items-center justify-between mb-2">
 
-                    </button>
+                        <span className="text-xs font-semibold text-muted">
+                          #{request.id}
+                        </span>
 
-                  </div>
+                        <span className="font-display font-extrabold text-brand-black tabular-nums">
+                          ₹{request.estimated_fare}
+                        </span>
 
-                ))}
+                      </div>
+
+                      <div className="flex items-center gap-2 text-sm text-brand-black mb-1">
+
+                        <Package className="w-4 h-4" />
+
+                        {request.goods_category}
+                        {' '}
+                        ({request.approx_weight} kg)
+
+                        {request.is_fragile && (
+                          <span className="text-danger text-xs font-semibold">
+                            • Fragile
+                          </span>
+                        )}
+
+                      </div>
+
+                      <div className="flex items-center gap-2 text-xs text-muted mb-3">
+
+                        <MapPin className="w-3.5 h-3.5 shrink-0" />
+
+                        <span>
+                          {request.pickup_address}
+                          {' → '}
+                          {request.drop_address}
+                        </span>
+
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPreviewTrip(isPreviewing ? null : request)
+                          }
+                          className={`w-full font-display font-bold py-2.5 rounded-xl text-sm flex items-center justify-center gap-2 border transition-colors ${
+                            isPreviewing
+                              ? 'bg-brand-yellow border-brand-yellow text-[#15140F]'
+                              : 'bg-surface-alt border-black/10 dark:border-white/15 text-brand-black hover:bg-black/10 dark:hover:bg-white/10'
+                          }`}
+                        >
+                          <RouteIcon className="w-4 h-4" />
+                          {isPreviewing ? 'Hide Route' : 'Optimize Route'}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleAccept(
+                              request.id
+                            )
+                          }
+                          disabled={
+                            actionLoadingId ===
+                            request.id
+                          }
+                          className="w-full bg-brand-black disabled:opacity-50 text-white font-display font-bold py-2.5 rounded-xl text-sm flex items-center justify-center gap-2"
+                        >
+
+                          {actionLoadingId ===
+                          request.id ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <>
+                              <CheckCircle2 className="w-4 h-4" />
+                              Accept
+                            </>
+                          )}
+
+                        </button>
+                      </div>
+
+                    </div>
+                  );
+                })}
 
               </div>
 
@@ -1510,6 +1137,10 @@ export default function DriverDashboard() {
 
           </>
         )}
+
+        <ReferralRewardsCard />
+
+        <ProfileNotificationSettings />
 
       </div>
     </div>

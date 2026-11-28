@@ -7,8 +7,10 @@ import {
   getAvailableBookingsForDrivers,
   acceptBooking,
   updateStatus,
+  cancelBooking,
   getMyDriverBookings,
   getBookingByIdController,
+  getBookingDriverProfile,
   markPaymentPaid,
 } from '../controllers/bookingController.js';
 
@@ -17,8 +19,16 @@ import {
   authorizeRoles,
   requireVerifiedDriver,
 } from '../middlewares/authMiddleware.js';
+import { createRateLimiter } from '../middlewares/securityMiddleware.js';
 
 const router = express.Router();
+
+const otpStatusLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 25,
+  keyPrefix: 'booking-otp-status',
+  message: 'Too many OTP verification attempts. Please try again in a few minutes.',
+});
 
 // ==================================================
 // CUSTOMER
@@ -33,13 +43,22 @@ router.post(
 router.post(
   '/',
   authenticateUser,
+  authorizeRoles('customer'),
   createNewBooking
 );
 
 router.get(
   '/my',
   authenticateUser,
+  authorizeRoles('customer'),
   getMyBookings
+);
+
+router.patch(
+  '/:id/cancel',
+  authenticateUser,
+  authorizeRoles('customer', 'admin'),
+  cancelBooking
 );
 
 // ==================================================
@@ -72,6 +91,7 @@ router.post(
 
 router.patch(
   '/:id/status',
+  otpStatusLimiter,
   authenticateUser,
   authorizeRoles('driver'),
   requireVerifiedDriver,
@@ -88,6 +108,17 @@ router.patch(
   authorizeRoles('driver'),
   requireVerifiedDriver,
   markPaymentPaid
+);
+
+// ==================================================
+// DRIVER PROFILE FOR A BOOKING (CUSTOMER / ADMIN)
+// ==================================================
+
+router.get(
+  '/:id/driver-profile',
+  authenticateUser,
+  authorizeRoles('customer', 'admin'),
+  getBookingDriverProfile
 );
 
 // ==================================================
