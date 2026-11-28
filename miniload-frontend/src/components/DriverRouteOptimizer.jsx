@@ -29,6 +29,7 @@ import {
   getArrivalTime,
   getMapsConfig,
 } from '../services/routeService';
+import KeylessRouteFallback from './KeylessRouteFallback';
 
 const GMP_ATTRIBUTION_IDS = ['gmp_mcp_codeassist_v1_aistudio'];
 
@@ -675,6 +676,22 @@ export default function DriverRouteOptimizer({
   );
 
   if (!trip) return null;
+
+  if (configLoaded && !mapsApiKey) {
+    return (
+      <KeylessRouteFallback
+        trip={trip}
+        driverPoint={driverPoint}
+        pickup={pickup}
+        drop={drop}
+        origin={routingSpec.origin}
+        destination={routingSpec.destination}
+        phaseLabel={routingSpec.phaseLabel}
+        isPreview={isPreview}
+        onClosePreview={onClosePreview}
+      />
+    );
+  }
 
   const hasValidCoordinates = Boolean(
     routingSpec.origin && routingSpec.destination
