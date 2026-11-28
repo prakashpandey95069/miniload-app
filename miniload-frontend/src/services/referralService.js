@@ -1,14 +1,12 @@
 import { getApiUrl } from './config';
+import { buildAuthHeaders } from './sessionStore';
 
 const API_URL = getApiUrl('referrals');
 
-const getAuthHeaders = () => {
-  const token = localStorage.getItem('miniload_token');
-  return {
+const getAuthHeaders = () =>
+  buildAuthHeaders({
     'Content-Type': 'application/json',
-    Authorization: `Bearer ${token}`,
-  };
-};
+  });
 
 const parseResponse = async (res, fallbackMessage) => {
   const data = await res.json().catch(() => ({}));

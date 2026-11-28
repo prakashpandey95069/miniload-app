@@ -15,6 +15,8 @@ const createMockPool = () => {
   const notificationPreferences = new Map();
   const referrals = [];
   const driverPayouts = [];
+  const passwordResetTokens = [];
+  const userRecoveryCodes = [];
   let nextUserId = 1;
   let nextBookingId = 1;
   let nextRatingId = 1;
@@ -23,6 +25,8 @@ const createMockPool = () => {
   let nextNotificationId = 1;
   let nextReferralId = 1;
   let nextPayoutId = 1;
+  let nextResetTokenId = 1;
+  let nextRecoveryCodeId = 1;
 
   const haversineKm = (lat1, lon1, lat2, lon2) => {
     const toRad = (deg) => (deg * Math.PI) / 180;
@@ -65,6 +69,7 @@ const createMockPool = () => {
         referral_code: null,
         referred_by_user_id: null,
         referral_credits: 0,
+        token_version: 1,
         created_at: new Date().toISOString(),
       };
       users.push(user);
@@ -103,18 +108,42 @@ const createMockPool = () => {
       return { rows: user ? [{ ...user }] : [] };
     }
 
-    if (sql.startsWith('UPDATE users SET password = $1 WHERE id = $2')) {
+    if (
+      sql.startsWith('UPDATE users SET password = $1') &&
+      sql.includes('WHERE id = $2')
+    ) {
       const [hashedPassword, id] = params;
       const user = users.find((u) => u.id === Number(id));
       if (!user) return { rows: [] };
       user.password = hashedPassword;
-      return { rows: [{ id: user.id, email: user.email }] };
+      user.token_version = (Number(user.token_version) || 1) + 1;
+      return {
+        rows: [
+          {
+            id: user.id,
+            email: user.email,
+            token_version: user.token_version,
+          },
+        ],
+      };
     }
 
-    if (sql.includes('password, role, phone, is_verified FROM users WHERE id = $1')) {
+    if (sql.startsWith('UPDATE users SET token_version = COALESCE(token_version, 1) + 1 WHERE id = $1')) {
       const id = Number(params[0]);
       const user = users.find((u) => u.id === id);
-      return { rows: user ? [{ ...user }] : [] };
+      if (!user) return { rows: [] };
+      user.token_version = (Number(user.token_version) || 1) + 1;
+      return { rows: [{ id: user.id, token_version: user.token_version }] };
+    }
+
+    if (sql.includes('password, role, phone, is_verified') && sql.includes('FROM users WHERE id = $1')) {
+      const id = Number(params[0]);
+      const user = users.find((u) => u.id === id);
+      return {
+        rows: user
+          ? [{ ...user, token_version: Number(user.token_version) || 1 }]
+          : [],
+      };
     }
 
     if (sql.includes('FROM users WHERE id = $1')) {
@@ -136,6 +165,7 @@ const createMockPool = () => {
                 referral_code: user.referral_code || null,
                 referred_by_user_id: user.referred_by_user_id || null,
                 referral_credits: Number(user.referral_credits) || 0,
+                token_version: Number(user.token_version) || 1,
                 created_at: user.created_at,
               },
             ]
@@ -1272,6 +1302,116 @@ const createMockPool = () => {
         .filter((b) => b.customer_id === customerId && b.status !== 'cancelled')
         .reduce((sum, b) => sum + (Number(b.referral_discount) || 0), 0);
       return { rows: [{ total_used: totalUsed }] };
+    }
+
+    // --- PASSWORD RESET TOKENS ---
+    if (sql.startsWith('UPDATE password_reset_tokens SET used_at = NOW() WHERE user_id = $1')) {
+      const userId = Number(params[0]);
+      const now = new Date().toISOString();
+      passwordResetTokens.forEach((t) => {
+        if (t.user_id === userId && !t.used_at) {
+          t.used_at = now;
+        }
+      });
+      return { rows: [] };
+    }
+
+    if (sql.startsWith('INSERT INTO password_reset_tokens')) {
+      const [userId, codeHash, expiresAt, issuedBy] = params;
+      const entry = {
+        id: nextResetTokenId++,
+        user_id: Number(userId),
+        code_hash: codeHash,
+        expires_at: expiresAt instanceof Date ? expiresAt.toISOString() : String(expiresAt),
+        attempts: 0,
+        used_at: null,
+        issued_by: issuedBy || 'self',
+        created_at: new Date().toISOString(),
+      };
+      passwordResetTokens.push(entry);
+      return { rows: [{ ...entry }] };
+    }
+
+    if (sql.includes('FROM password_reset_tokens WHERE user_id = $1 AND used_at IS NULL')) {
+      const userId = Number(params[0]);
+      const active = passwordResetTokens
+        .filter((t) => t.user_id === userId && !t.used_at)
+        .sort((a, b) => b.id - a.id);
+      return { rows: active.length ? [{ ...active[0] }] : [] };
+    }
+
+    if (sql.startsWith('UPDATE password_reset_tokens SET attempts = COALESCE(attempts, 0) + 1 WHERE id = $1')) {
+      const tokenId = Number(params[0]);
+      const entry = passwordResetTokens.find((t) => t.id === tokenId);
+      if (!entry) return { rows: [] };
+      entry.attempts = (Number(entry.attempts) || 0) + 1;
+      return { rows: [{ id: entry.id, attempts: entry.attempts }] };
+    }
+
+    if (sql.startsWith('UPDATE password_reset_tokens SET used_at = NOW() WHERE id = $1')) {
+      const tokenId = Number(params[0]);
+      const entry = passwordResetTokens.find((t) => t.id === tokenId);
+      if (!entry) return { rows: [] };
+      entry.used_at = new Date().toISOString();
+      return { rows: [{ id: entry.id, used_at: entry.used_at }] };
+    }
+
+    // --- USER RECOVERY CODES ---
+    if (sql.startsWith('DELETE FROM user_recovery_codes WHERE user_id = $1')) {
+      const userId = Number(params[0]);
+      for (let i = userRecoveryCodes.length - 1; i >= 0; i -= 1) {
+        if (userRecoveryCodes[i].user_id === userId) {
+          userRecoveryCodes.splice(i, 1);
+        }
+      }
+      return { rows: [] };
+    }
+
+    if (sql.startsWith('INSERT INTO user_recovery_codes')) {
+      const [userId, codeHash] = params;
+      const entry = {
+        id: nextRecoveryCodeId++,
+        user_id: Number(userId),
+        code_hash: codeHash,
+        used_at: null,
+        created_at: new Date().toISOString(),
+      };
+      userRecoveryCodes.push(entry);
+      return { rows: [{ id: entry.id, created_at: entry.created_at }] };
+    }
+
+    if (sql.includes('FROM user_recovery_codes WHERE user_id = $1 AND used_at IS NULL')) {
+      const userId = Number(params[0]);
+      const rows = userRecoveryCodes
+        .filter((c) => c.user_id === userId && !c.used_at)
+        .map((c) => ({ ...c }));
+      return { rows };
+    }
+
+    if (sql.includes('AS total_count') && sql.includes('FROM user_recovery_codes')) {
+      const userId = Number(params[0]);
+      const all = userRecoveryCodes.filter((c) => c.user_id === userId);
+      const remaining = all.filter((c) => !c.used_at);
+      const lastGeneratedAt = all.length
+        ? all.reduce((max, c) => (c.created_at > max ? c.created_at : max), all[0].created_at)
+        : null;
+      return {
+        rows: [
+          {
+            total_count: all.length,
+            remaining_count: remaining.length,
+            last_generated_at: lastGeneratedAt,
+          },
+        ],
+      };
+    }
+
+    if (sql.startsWith('UPDATE user_recovery_codes SET used_at = NOW() WHERE id = $1')) {
+      const codeId = Number(params[0]);
+      const entry = userRecoveryCodes.find((c) => c.id === codeId && !c.used_at);
+      if (!entry) return { rows: [] };
+      entry.used_at = new Date().toISOString();
+      return { rows: [{ id: entry.id, used_at: entry.used_at }] };
     }
 
     return { rows: [] };

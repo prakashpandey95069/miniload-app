@@ -7,7 +7,8 @@ import pool from './src/config/db.js';
 import { ensureSchemaMigrations } from './src/config/initSchema.js';
 import dotenv from 'dotenv';
 
-import { updateDriverLocation } from './src/models/userModel.js';
+import { updateDriverLocation, findUserById } from './src/models/userModel.js';
+import { parseCookies, SESSION_COOKIE_NAME } from './src/middlewares/authMiddleware.js';
 import { markPickupArrivedNotified } from './src/models/bookingModel.js';
 import { calculateDistanceKm } from './src/utils/vehicleMatching.js';
 import { dispatchNotification } from './src/services/notificationService.js';
@@ -80,38 +81,39 @@ const io = new Server(httpServer, {
 // SOCKET AUTHENTICATION
 // --------------------------------------------------
 
-io.use((socket, next) => {
-  const token = socket.handshake.auth?.token;
+io.use(async (socket, next) => {
+  const cookieToken = parseCookies(socket.handshake.headers?.cookie || '')[
+    SESSION_COOKIE_NAME
+  ];
+  const token = socket.handshake.auth?.token || cookieToken;
 
-  // IMPORTANT:
-  // Pehle tumhare code mein yahan tAoken typo tha.
   if (!token) {
-    return next(
-      new Error('Authentication token missing')
-    );
+    return next(new Error('Authentication token missing'));
   }
 
   try {
-    const decoded = jwt.verify(
-      token,
-      process.env.JWT_SECRET
-    );
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const dbUser = await findUserById(decoded.id);
+    if (!dbUser) {
+      return next(new Error('Invalid or expired token'));
+    }
 
-    // JWT payload:
-    // { id, role }
+    const currentVersion = Number(dbUser.token_version) || 1;
+    const tokenVersion = Number(decoded.tv) || 1;
+    if (tokenVersion !== currentVersion) {
+      return next(new Error('Invalid or expired token'));
+    }
 
-    socket.user = decoded;
+    socket.user = {
+      id: dbUser.id,
+      role: dbUser.role,
+      tv: currentVersion,
+    };
 
     next();
   } catch (error) {
-    console.error(
-      'Socket JWT Error:',
-      error.message
-    );
-
-    next(
-      new Error('Invalid or expired token')
-    );
+    console.error('Socket JWT Error:', error.message);
+    next(new Error('Invalid or expired token'));
   }
 });
 

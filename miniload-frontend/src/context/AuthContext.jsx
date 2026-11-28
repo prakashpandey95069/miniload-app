@@ -1,60 +1,90 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { disconnectSocket } from '../services/socket';
+import {
+  clearAccessToken,
+  consumeLegacyTokenOnce,
+  setAccessToken,
+} from '../services/sessionStore';
+import {
+  logoutAllSessions as apiLogoutAllSessions,
+  logoutSession as apiLogoutSession,
+  restoreSession as apiRestoreSession,
+} from '../services/authService';
 
 const AuthContext = createContext(null);
 
-const isTokenExpired = (token) => {
-  if (!token || typeof token !== 'string') return true;
-  try {
-    const parts = token.split('.');
-    if (parts.length !== 3) return true;
-    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-    const payload = JSON.parse(atob(base64));
-    if (!payload?.exp) return false;
-    return Date.now() >= Number(payload.exp) * 1000;
-  } catch {
-    return true;
-  }
-};
-
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+
+  const hydrateSession = useCallback(async () => {
+    setAuthLoading(true);
     try {
-      const token = localStorage.getItem('miniload_token');
-      const stored = localStorage.getItem('miniload_user');
-      if (!token || !stored || isTokenExpired(token)) {
-        localStorage.removeItem('miniload_token');
-        localStorage.removeItem('miniload_user');
-        return null;
+      const legacyToken = consumeLegacyTokenOnce();
+      const sessionData = await apiRestoreSession(legacyToken);
+      if (sessionData?.user && sessionData?.token) {
+        setAccessToken(sessionData.token);
+        setUser(sessionData.user);
+      } else {
+        clearAccessToken();
+        setUser(null);
       }
-      return JSON.parse(stored);
     } catch {
-      return null;
+      clearAccessToken();
+      setUser(null);
+    } finally {
+      setAuthLoading(false);
     }
-  });
+  }, []);
 
-  const login = (userData, token) => {
+  useEffect(() => {
+    hydrateSession();
+  }, [hydrateSession]);
+
+  const login = useCallback((userData, token) => {
     disconnectSocket();
-    localStorage.setItem('miniload_token', token);
-    localStorage.setItem('miniload_user', JSON.stringify(userData));
+    setAccessToken(token);
     setUser(userData);
-  };
+  }, []);
 
-  const updateUser = (userData) => {
+  const updateUser = useCallback((userData) => {
     if (!userData) return;
-    localStorage.setItem('miniload_user', JSON.stringify(userData));
     setUser(userData);
-  };
+  }, []);
 
-  const logout = () => {
+  const logout = useCallback(async () => {
     disconnectSocket();
-    localStorage.removeItem('miniload_token');
-    localStorage.removeItem('miniload_user');
+    clearAccessToken();
     setUser(null);
-  };
+    try {
+      await apiLogoutSession();
+    } catch {
+      // Cookie cleanup best-effort
+    }
+  }, []);
+
+  const logoutAll = useCallback(async () => {
+    try {
+      await apiLogoutAllSessions();
+    } finally {
+      disconnectSocket();
+      clearAccessToken();
+      setUser(null);
+    }
+  }, []);
 
   return (
-    <AuthContext.Provider value={{ user, login, updateUser, logout }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        authLoading,
+        login,
+        updateUser,
+        logout,
+        logoutAll,
+        refreshSession: hydrateSession,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

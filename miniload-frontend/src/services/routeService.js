@@ -1,5 +1,6 @@
 /* global __GOOGLE_MAPS_API_KEY__ */
 import { getApiUrl } from './config';
+import { buildAuthHeaders, getAccessToken } from './sessionStore';
 
 const OSRM_URL =
   'https://router.project-osrm.org/route/v1/driving';
@@ -126,26 +127,23 @@ export const getMapsConfig = async () => {
   }
 
   cachedMapsConfigPromise = (async () => {
-    const token = localStorage.getItem('miniload_token');
-    if (token) {
-      try {
-        const res = await fetch(`${ROUTES_API_URL}/config`, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data?.mapsApiKey) {
-            return {
-              enabled: true,
-              mapsApiKey: String(data.mapsApiKey).trim(),
-            };
-          }
+    const token = getAccessToken();
+    try {
+      const res = await fetch(`${ROUTES_API_URL}/config`, {
+        credentials: 'include',
+        headers: token ? buildAuthHeaders() : { 'X-Requested-With': 'XMLHttpRequest' },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.mapsApiKey) {
+          return {
+            enabled: true,
+            mapsApiKey: String(data.mapsApiKey).trim(),
+          };
         }
-      } catch {
-        // Fall back to build-time key if config endpoint is unreachable.
       }
+    } catch {
+      // Fall back to build-time key if config endpoint is unreachable.
     }
 
     return {
@@ -172,17 +170,17 @@ export const optimizeRouteViaServer = async ({
   avoidHighways = false,
   computeAlternativeRoutes = true,
 }) => {
-  const token = localStorage.getItem('miniload_token');
+  const token = getAccessToken();
   if (!token) {
     throw new Error('Authentication required for route optimization.');
   }
 
   const res = await fetch(`${ROUTES_API_URL}/optimize`, {
     method: 'POST',
-    headers: {
+    credentials: 'include',
+    headers: buildAuthHeaders({
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
+    }),
     body: JSON.stringify({
       origin,
       destination,

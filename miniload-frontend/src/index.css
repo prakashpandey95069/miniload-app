@@ -64,7 +64,7 @@
     background-color: #0B0C10;
   }
 
-  html.dark .leaflet-tile-pane {
+  html.dark .leaflet-container:not(.leaflet-map-no-invert) .leaflet-tile-pane {
     filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.95);
   }
 

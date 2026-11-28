@@ -529,6 +529,7 @@ export default function DriverRouteOptimizer({
   const [configLoaded, setConfigLoaded] = useState(false);
 
   const [showTrafficLayer, setShowTrafficLayer] = useState(true);
+  const [mapStyle, setMapStyle] = useState('roadmap');
   const [avoidTolls, setAvoidTolls] = useState(false);
   const [avoidHighways, setAvoidHighways] = useState(false);
   const [useFullTrip, setUseFullTrip] = useState(false);
@@ -952,6 +953,7 @@ export default function DriverRouteOptimizer({
               internalUsageAttributionIds={GMP_ATTRIBUTION_IDS}
               defaultCenter={defaultCenter}
               defaultZoom={13}
+              mapTypeId={mapStyle}
               gestureHandling="greedy"
               mapTypeControl={false}
               streetViewControl={false}
@@ -1016,8 +1018,31 @@ export default function DriverRouteOptimizer({
           </APIProvider>
         )}
 
+        {mapsApiKey && hasValidCoordinates && (
+          <div className="absolute top-3 left-3 z-10 flex items-center gap-1 p-1 rounded-xl bg-white/95 dark:bg-[#14161D]/95 border border-black/15 dark:border-white/20 shadow-md backdrop-blur-sm">
+            {[
+              { id: 'roadmap', label: 'Standard' },
+              { id: 'hybrid', label: 'Satellite' },
+              { id: 'terrain', label: 'Terrain' },
+            ].map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => setMapStyle(option.id)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-display font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                  mapStyle === option.id
+                    ? 'bg-brand-yellow text-[#15140F]'
+                    : 'text-brand-black hover:bg-black/5 dark:hover:bg-white/10'
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        )}
+
         {loading && mapsApiKey && hasValidCoordinates && (
-          <div className="absolute top-3 left-3 z-10 bg-white/95 dark:bg-[#14161D]/95 border border-black/10 dark:border-white/15 rounded-xl px-3 py-1.5 shadow-sm flex items-center gap-2 text-xs font-display font-bold text-brand-black">
+          <div className="absolute bottom-3 left-3 z-10 bg-white/95 dark:bg-[#14161D]/95 border border-black/10 dark:border-white/15 rounded-xl px-3 py-1.5 shadow-sm flex items-center gap-2 text-xs font-display font-bold text-brand-black">
             <Loader2 className="w-3.5 h-3.5 animate-spin text-brand-black" />
             Optimizing for live traffic…
           </div>

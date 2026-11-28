@@ -1,19 +1,24 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   BellOff,
   BellRing,
   Check,
+  Copy,
   CreditCard,
+  Download,
   Eye,
   EyeOff,
   KeyRound,
   Loader2,
+  LogOut,
   Mail,
   MapPin,
   Moon,
   Package,
   Phone,
   Send,
+  ShieldCheck,
   Sun,
   Truck,
   XCircle,
@@ -21,7 +26,11 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
 import { useTheme } from '../context/ThemeContext';
-import { changePassword } from '../services/authService';
+import {
+  changePassword,
+  getRecoveryCodesSummary,
+  regenerateRecoveryCodes,
+} from '../services/authService';
 
 const CUSTOMER_CATEGORIES = [
   {
@@ -95,7 +104,8 @@ const getInitials = (name) => {
 };
 
 export default function ProfileNotificationSettings() {
-  const { user } = useAuth();
+  const navigate = useNavigate();
+  const { user, logoutAll } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const {
     preferences,
@@ -127,6 +137,40 @@ export default function ProfileNotificationSettings() {
   const [pwError, setPwError] = useState('');
   const [pwSuccess, setPwSuccess] = useState('');
 
+  // Backup recovery codes state
+  const [recoveryStats, setRecoveryStats] = useState({
+    totalCount: 0,
+    remainingCount: 0,
+    lastGeneratedAt: null,
+  });
+  const [showRecoveryForm, setShowRecoveryForm] = useState(false);
+  const [recoveryPassword, setRecoveryPassword] = useState('');
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [recoveryError, setRecoveryError] = useState('');
+  const [generatedCodes, setGeneratedCodes] = useState([]);
+  const [copiedCodes, setCopiedCodes] = useState(false);
+
+  // Sign out all devices state
+  const [confirmLogoutAll, setConfirmLogoutAll] = useState(false);
+  const [logoutAllBusy, setLogoutAllBusy] = useState(false);
+
+  useEffect(() => {
+    if (!user) return undefined;
+    let active = true;
+    getRecoveryCodesSummary()
+      .then((stats) => {
+        if (active && stats) {
+          setRecoveryStats(stats);
+        }
+      })
+      .catch(() => {
+        // Non-blocking
+      });
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
   if (!user) return null;
 
   const handlePasswordUpdate = async (e) => {
@@ -138,8 +182,12 @@ export default function ProfileNotificationSettings() {
       setPwError('Please fill out all password fields.');
       return;
     }
-    if (newPassword.length < 6) {
-      setPwError('New password must be at least 6 characters long.');
+    if (
+      newPassword.length < 8 ||
+      !/[A-Za-z]/.test(newPassword) ||
+      !/\d/.test(newPassword)
+    ) {
+      setPwError('New password must be at least 8 characters and include a letter and a number.');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -159,6 +207,79 @@ export default function ProfileNotificationSettings() {
       setPwError(err.message || 'Failed to update password.');
     } finally {
       setPwSaving(false);
+    }
+  };
+
+  const handleGenerateRecoveryCodes = async (e) => {
+    e.preventDefault();
+    setRecoveryError('');
+    if (!recoveryPassword) {
+      setRecoveryError('Enter your current password to generate backup codes.');
+      return;
+    }
+
+    setRecoveryBusy(true);
+    try {
+      const res = await regenerateRecoveryCodes({ currentPassword: recoveryPassword });
+      setGeneratedCodes(res.codes || []);
+      setRecoveryStats({
+        totalCount: res.totalCount || 6,
+        remainingCount: res.remainingCount || 6,
+        lastGeneratedAt: new Date().toISOString(),
+      });
+      setRecoveryPassword('');
+      setShowRecoveryForm(false);
+    } catch (err) {
+      setRecoveryError(err.message || 'Failed to generate recovery codes.');
+    } finally {
+      setRecoveryBusy(false);
+    }
+  };
+
+  const handleCopyRecoveryCodes = async () => {
+    if (!generatedCodes.length) return;
+    try {
+      await navigator.clipboard.writeText(generatedCodes.join('\n'));
+      setCopiedCodes(true);
+      setTimeout(() => setCopiedCodes(false), 2500);
+    } catch {
+      // Clipboard fallback ignored
+    }
+  };
+
+  const handleDownloadRecoveryCodes = () => {
+    if (!generatedCodes.length) return;
+    const content = [
+      'MiniLoad Personal Backup Recovery Codes',
+      `Account: ${user.email || user.phone || user.name}`,
+      `Generated: ${new Date().toLocaleString('en-IN')}`,
+      '',
+      'Each code can be used ONCE on the Forgot Password screen:',
+      ...generatedCodes.map((c, idx) => `${idx + 1}. ${c}`),
+    ].join('\n');
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'miniload-recovery-codes.txt';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleLogoutAllDevices = async () => {
+    setLogoutAllBusy(true);
+    try {
+      await logoutAll();
+      navigate('/login', {
+        replace: true,
+        state: {
+          registrationMessage: 'All active sessions across your devices have been signed out.',
+        },
+      });
+    } finally {
+      setLogoutAllBusy(false);
     }
   };
 
@@ -497,7 +618,7 @@ export default function ProfileNotificationSettings() {
               <input
                 type={showPasswords ? 'text' : 'password'}
                 autoComplete="new-password"
-                placeholder="New password (6+ chars)"
+                placeholder="New password (8+ chars, letter & number)"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 className="w-full bg-surface-alt rounded-xl px-3.5 py-2.5 text-xs text-brand-black placeholder:text-muted outline-none border border-transparent focus:border-brand-yellow"
@@ -535,13 +656,167 @@ export default function ProfileNotificationSettings() {
               <button
                 type="submit"
                 disabled={pwSaving}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-display font-bold bg-brand-yellow hover:brightness-95 text-brand-black rounded-xl disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-display font-bold bg-brand-yellow hover:brightness-95 text-[#15140F] rounded-xl disabled:opacity-50"
               >
                 {pwSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
                 <span>{pwSaving ? 'Updating...' : 'Update Password'}</span>
               </button>
             </div>
           </form>
+        )}
+      </div>
+
+      {/* Account Security: Personal Backup Recovery Codes */}
+      <div className="px-5 sm:px-6 py-4 border-t border-black/8 space-y-3">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 bg-success/10 text-success">
+              <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <p className="font-display font-bold text-sm text-brand-black leading-snug">
+                Backup Recovery Codes
+              </p>
+              <p className="text-xs text-muted mt-0.5 leading-snug tabular-nums">
+                {recoveryStats.totalCount > 0
+                  ? `${recoveryStats.remainingCount} of ${recoveryStats.totalCount} one-time recovery codes unused`
+                  : 'Generate one-time backup codes to recover your account if you forget your password.'}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setShowRecoveryForm((prev) => !prev);
+              setRecoveryError('');
+            }}
+            className="px-3.5 py-2 text-xs font-semibold text-brand-black bg-surface-alt hover:bg-black/10 rounded-xl transition whitespace-nowrap shrink-0"
+          >
+            {showRecoveryForm
+              ? 'Cancel'
+              : recoveryStats.totalCount > 0
+              ? 'Regenerate Codes'
+              : 'Generate Codes'}
+          </button>
+        </div>
+
+        {showRecoveryForm && (
+          <form onSubmit={handleGenerateRecoveryCodes} className="space-y-2.5 pt-1">
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="password"
+                autoComplete="current-password"
+                placeholder="Confirm your current password"
+                value={recoveryPassword}
+                onChange={(e) => setRecoveryPassword(e.target.value)}
+                className="flex-1 bg-surface-alt rounded-xl px-3.5 py-2.5 text-xs text-brand-black placeholder:text-muted outline-none border border-transparent focus:border-brand-yellow"
+              />
+              <button
+                type="submit"
+                disabled={recoveryBusy}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-display font-bold bg-brand-yellow hover:brightness-95 text-[#15140F] rounded-xl disabled:opacity-50 whitespace-nowrap"
+              >
+                {recoveryBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{recoveryBusy ? 'Generating…' : 'Create 6 Backup Codes'}</span>
+              </button>
+            </div>
+            {recoveryError && (
+              <p role="alert" className="text-xs font-medium text-danger">
+                {recoveryError}
+              </p>
+            )}
+          </form>
+        )}
+
+        {generatedCodes.length > 0 && (
+          <div className="rounded-2xl bg-surface-alt p-4 space-y-3 border border-black/10 dark:border-white/12">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <p className="text-xs font-display font-bold text-brand-black">
+                Save these codes now — shown only once
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopyRecoveryCodes}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white text-xs font-semibold text-brand-black border border-black/10 hover:bg-surface transition"
+                >
+                  {copiedCodes ? (
+                    <Check className="w-3.5 h-3.5 text-success" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                  {copiedCodes ? 'Copied' : 'Copy all'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadRecoveryCodes}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white text-xs font-semibold text-brand-black border border-black/10 hover:bg-surface transition"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Download .txt
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {generatedCodes.map((code) => (
+                <code
+                  key={code}
+                  className="bg-white rounded-lg px-3 py-2 text-xs font-mono font-bold text-brand-black text-center tracking-wider border border-black/8"
+                >
+                  {code}
+                </code>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Account Security: Sign Out All Devices */}
+      <div className="px-5 sm:px-6 py-4 border-t border-black/8 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-start sm:items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 bg-danger/10 text-danger">
+            <LogOut className="w-4 h-4" aria-hidden="true" />
+          </div>
+          <div className="min-w-0">
+            <p className="font-display font-bold text-sm text-brand-black leading-snug">
+              Active Sessions
+            </p>
+            <p className="text-xs text-muted mt-0.5 leading-snug">
+              Immediately revoke sign-in sessions on all phones and browsers.
+            </p>
+          </div>
+        </div>
+
+        {confirmLogoutAll ? (
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={logoutAllBusy}
+              onClick={handleLogoutAllDevices}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-display font-bold bg-danger text-white rounded-xl disabled:opacity-50 whitespace-nowrap"
+            >
+              {logoutAllBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              Confirm Sign Out All
+            </button>
+            <button
+              type="button"
+              disabled={logoutAllBusy}
+              onClick={() => setConfirmLogoutAll(false)}
+              className="px-3 py-2 text-xs font-semibold text-muted hover:text-brand-black bg-surface-alt rounded-xl"
+            >
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setConfirmLogoutAll(true)}
+            className="px-3.5 py-2 text-xs font-semibold text-danger bg-danger/10 hover:bg-danger/15 rounded-xl transition whitespace-nowrap shrink-0 self-start sm:self-center"
+          >
+            Sign Out All Devices
+          </button>
         )}
       </div>
     </section>

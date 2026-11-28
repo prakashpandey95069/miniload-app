@@ -1,12 +1,13 @@
 import { io } from 'socket.io-client';
 import { getSocketUrl } from './config';
+import { getAccessToken } from './sessionStore';
 
 let socket = null;
 
 const SOCKET_URL = getSocketUrl();
 
 export const connectSocket = () => {
-  const token = localStorage.getItem('miniload_token');
+  const token = getAccessToken();
 
   if (!token) return null;
 
@@ -26,6 +27,7 @@ export const connectSocket = () => {
     auth: {
       token,
     },
+    withCredentials: true,
     autoConnect: true,
     transports: ['polling', 'websocket'],
     reconnection: true,

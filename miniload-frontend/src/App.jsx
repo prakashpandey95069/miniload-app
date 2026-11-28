@@ -4,6 +4,7 @@ import Home from './pages/Home';
 import Booking from './pages/Booking';
 import Login from './pages/Login';
 import Register from './pages/Register';
+import ForgotPassword from './pages/ForgotPassword';
 import Tracking from './pages/Tracking';
 import Navbar from './components/Navbar';
 import UserDashboard from './pages/dashboard/UserDashboard';
@@ -59,6 +60,7 @@ function App() {
               />
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
+              <Route path="/forgot-password" element={<ForgotPassword />} />
 
               <Route
                 path="/dashboard/user"

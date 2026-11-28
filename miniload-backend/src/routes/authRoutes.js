@@ -2,7 +2,14 @@ import express from 'express';
 import {
   registerUser,
   loginUser,
+  getCurrentSession,
+  logoutUser,
+  logoutAllSessions,
   changePassword,
+  forgotPassword,
+  resetPassword,
+  getRecoveryCodesSummary,
+  regenerateRecoveryCodes,
 } from '../controllers/authController.js';
 import { getUserProfile } from '../controllers/userController.js';
 import { authenticateUser, authorizeRoles } from '../middlewares/authMiddleware.js';
@@ -24,6 +31,13 @@ const registerLimiter = createRateLimiter({
   message: 'Too many sign-up attempts. Please wait a few minutes before trying again.',
 });
 
+const passwordResetLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  keyPrefix: 'auth-pw-reset',
+  message: 'Too many password reset requests. Please wait a few minutes before trying again.',
+});
+
 const passwordChangeLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   max: 10,
@@ -31,13 +45,25 @@ const passwordChangeLimiter = createRateLimiter({
   message: 'Too many password update attempts. Please try again later.',
 });
 
-// Public Routes
+// Public Auth & Password Recovery Routes
 router.post('/register', registerLimiter, registerUser);
 router.post('/login', loginLimiter, loginUser);
+router.post('/logout', logoutUser);
+router.post('/forgot-password', passwordResetLimiter, forgotPassword);
+router.post('/reset-password', passwordResetLimiter, resetPassword);
 
-// Protected User Profile & Password Routes
+// Protected Session, Profile, Password & Recovery Code Routes
+router.get('/session', authenticateUser, getCurrentSession);
 router.get('/me', authenticateUser, getUserProfile);
+router.post('/logout-all', authenticateUser, logoutAllSessions);
 router.post('/change-password', passwordChangeLimiter, authenticateUser, changePassword);
+router.get('/recovery-codes', authenticateUser, getRecoveryCodesSummary);
+router.post(
+  '/recovery-codes/regenerate',
+  passwordChangeLimiter,
+  authenticateUser,
+  regenerateRecoveryCodes
+);
 
 // Protected Admin-Only Route
 router.get('/admin/dashboard', authenticateUser, authorizeRoles('admin'), (req, res) => {

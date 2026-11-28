@@ -154,7 +154,45 @@ export const ensureSchemaMigrations = async () => {
       ON bookings (driver_id, status, payout_id);
     `);
 
-    console.log('✅ Database schema verified (OTP, KYC, Payment, Push, Referrals, Payouts ready)');
+    await pool.query(`
+      ALTER TABLE users
+        ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 1;
+    `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS password_reset_tokens (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        code_hash VARCHAR(128) NOT NULL,
+        expires_at TIMESTAMP NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        used_at TIMESTAMP,
+        issued_by VARCHAR(24) NOT NULL DEFAULT 'self',
+        created_at TIMESTAMP DEFAULT NOW()
+      );
+    `);
+
+    await pool.query(`
+      CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_user_created
+      ON password_reset_tokens (user_id, created_at DESC);
+    `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS user_recovery_codes (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        code_hash VARCHAR(128) NOT NULL,
+        used_at TIMESTAMP,
+        created_at TIMESTAMP DEFAULT NOW()
+      );
+    `);
+
+    await pool.query(`
+      CREATE INDEX IF NOT EXISTS idx_user_recovery_codes_user
+      ON user_recovery_codes (user_id, used_at);
+    `);
+
+    console.log('✅ Database schema verified (OTP, KYC, Payment, Push, Referrals, Payouts, Auth Hardening ready)');
   } catch (error) {
     console.warn('⚠️ Schema migration check warning:', error.message);
   }

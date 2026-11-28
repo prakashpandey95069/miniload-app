@@ -1,17 +1,17 @@
 import { getApiUrl } from './config';
+import { buildAuthHeaders, getAccessToken } from './sessionStore';
 
 const API_BASE_URL = getApiUrl('kyc');
 
 const authHeaders = () => {
-  const token = localStorage.getItem('miniload_token');
+  const token = getAccessToken();
   if (!token) {
     throw new Error('You must be logged in to access KYC.');
   }
 
-  return {
+  return buildAuthHeaders({
     'Content-Type': 'application/json',
-    Authorization: `Bearer ${token}`,
-  };
+  });
 };
 
 export const getMyKycStatus = async () => {

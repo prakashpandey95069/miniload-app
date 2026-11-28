@@ -1,14 +1,12 @@
 import { getApiUrl } from './config';
+import { buildAuthHeaders } from './sessionStore';
 
 const API_BASE_URL = getApiUrl('admin');
 
-const authHeaders = () => {
-  const token = localStorage.getItem('miniload_token');
-  return {
+const authHeaders = () =>
+  buildAuthHeaders({
     'Content-Type': 'application/json',
-    Authorization: `Bearer ${token}`,
-  };
-};
+  });
 
 export const getAdminStats = async () => {
   const res = await fetch(`${API_BASE_URL}/stats`, { headers: authHeaders() });

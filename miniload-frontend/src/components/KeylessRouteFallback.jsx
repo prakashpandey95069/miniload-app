@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   MapContainer,
-  TileLayer,
   Marker,
   Popup,
   Polyline,
   useMap,
 } from 'react-leaflet';
+import LeafletMapStyleControl from './LeafletMapStyleControl';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
@@ -284,10 +284,7 @@ export default function KeylessRouteFallback({
             scrollWheelZoom={true}
             className="h-full w-full"
           >
-            <TileLayer
-              attribution="&copy; OpenStreetMap contributors"
-              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-            />
+            <LeafletMapStyleControl />
             <FitBoundsHelper points={boundsPoints} />
 
             {routes.map((rt, idx) =>

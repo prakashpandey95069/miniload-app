@@ -217,13 +217,22 @@ export default function Login() {
 
             {/* Password Field with Visibility Toggle */}
             <div>
-              <label
-                htmlFor="login-password"
-                className="flex items-center gap-1.5 text-sm font-semibold text-brand-black mb-1.5"
-              >
-                <Lock className="w-4 h-4 text-muted" aria-hidden="true" />
-                Password
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <label
+                  htmlFor="login-password"
+                  className="flex items-center gap-1.5 text-sm font-semibold text-brand-black"
+                >
+                  <Lock className="w-4 h-4 text-muted" aria-hidden="true" />
+                  Password
+                </label>
+                <Link
+                  to="/forgot-password"
+                  state={{ identifier: trimmedIdentifier }}
+                  className="text-xs font-display font-bold text-brand-black hover:underline underline-offset-2"
+                >
+                  Forgot password?
+                </Link>
+              </div>
               <div className="relative">
                 <input
                   id="login-password"
@@ -300,14 +309,15 @@ export default function Login() {
                   mobile number. Customers, drivers, and admins all use this same sign-in screen.
                 </p>
                 <p>
-                  Forgot your password? Contact MiniLoad support at{' '}
-                  <a
-                    href="mailto:support@miniload.app"
+                  Forgot your password?{' '}
+                  <Link
+                    to="/forgot-password"
+                    state={{ identifier: trimmedIdentifier }}
                     className="font-semibold text-brand-black underline underline-offset-2"
                   >
-                    support@miniload.app
-                  </a>{' '}
-                  for verified account recovery.
+                    Reset it securely here
+                  </Link>{' '}
+                  using a 6-digit reset code or one of your Personal Backup Recovery Codes.
                 </p>
               </div>
             )}

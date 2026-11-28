@@ -27,7 +27,6 @@ import {
 
 import {
   MapContainer,
-  TileLayer,
   Marker,
   Popup,
   Polyline,
@@ -37,6 +36,7 @@ import {
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
+import LeafletMapStyleControl from "../components/LeafletMapStyleControl";
 import { connectSocket } from "../services/socket";
 import { getBookingById } from "../services/bookingService";
 import {
@@ -929,10 +929,7 @@ export default function Tracking() {
                   className="h-full w-full"
                 >
 
-                  <TileLayer
-                    attribution="&copy; OpenStreetMap contributors"
-                    url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                  />
+                  <LeafletMapStyleControl />
 
                   <MapController
                     pickup={pickup}

@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { MapContainer, TileLayer, Marker } from 'react-leaflet';
+import { MapContainer, Marker } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import LeafletMapStyleControl from './LeafletMapStyleControl';
 
 // Vite ke saath Leaflet ka default marker icon load nahi hota, isliye manually fix karna padta hai
 delete L.Icon.Default.prototype._getIconUrl;
@@ -35,10 +36,7 @@ export default function LocationMap({ height = '280px' }) {
         scrollWheelZoom={false}
         style={{ height: '100%', width: '100%' }}
       >
-        <TileLayer
-          attribution='&copy; OpenStreetMap contributors'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        />
+        <LeafletMapStyleControl />
         <Marker position={position} />
       </MapContainer>
     </div>

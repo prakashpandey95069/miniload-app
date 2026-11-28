@@ -36,8 +36,12 @@ export default function Register() {
       setError('Please fill all fields');
       return;
     }
-    if (formData.password.length < 6) {
-      setError('Password must be at least 6 characters');
+    if (
+      formData.password.length < 8 ||
+      !/[A-Za-z]/.test(formData.password) ||
+      !/\d/.test(formData.password)
+    ) {
+      setError('Password must be at least 8 characters and include a letter and a number');
       return;
     }
 
@@ -139,7 +143,9 @@ export default function Register() {
               {formData.password.length > 0 && (
                 <span
                   className={`text-xs font-semibold ${
-                    formData.password.length < 6
+                    formData.password.length < 8 ||
+                    !/[A-Za-z]/.test(formData.password) ||
+                    !/\d/.test(formData.password)
                       ? 'text-danger'
                       : formData.password.length >= 10 &&
                         /[A-Z]/.test(formData.password) &&
@@ -148,13 +154,16 @@ export default function Register() {
                       : 'text-amber-700'
                   }`}
                 >
-                  {formData.password.length < 6
-                    ? 'Too short'
+                  {formData.password.length < 8
+                    ? 'Min 8 chars'
+                    : !/[A-Za-z]/.test(formData.password) ||
+                      !/\d/.test(formData.password)
+                    ? 'Add letter & number'
                     : formData.password.length >= 10 &&
                       /[A-Z]/.test(formData.password) &&
                       /\d/.test(formData.password)
                     ? 'Strong'
-                    : 'Fair'}
+                    : 'Good'}
                 </span>
               )}
             </label>
@@ -163,7 +172,7 @@ export default function Register() {
                 type={showPassword ? 'text' : 'password'}
                 name="password"
                 autoComplete="new-password"
-                placeholder="At least 6 characters"
+                placeholder="8+ characters with letter & number"
                 value={formData.password}
                 onChange={handleChange}
                 className="w-full bg-surface-alt rounded-xl pl-4 pr-11 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-yellow"

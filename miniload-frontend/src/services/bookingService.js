@@ -1,4 +1,5 @@
 import { getApiUrl } from './config';
+import { buildAuthHeaders, getAccessToken } from './sessionStore';
 
 const API_BASE_URL = getApiUrl('bookings');
 
@@ -7,16 +8,15 @@ const API_BASE_URL = getApiUrl('bookings');
 // =========================================
 
 const authHeaders = () => {
-  const token = localStorage.getItem('miniload_token');
+  const token = getAccessToken();
 
   if (!token) {
     throw new Error('You must be logged in to do this.');
   }
 
-  return {
+  return buildAuthHeaders({
     'Content-Type': 'application/json',
-    Authorization: `Bearer ${token}`,
-  };
+  });
 };
 
 

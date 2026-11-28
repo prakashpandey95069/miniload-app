@@ -37,7 +37,7 @@ export const findUserByPhone = async (digitsOnly) => {
 
 export const findUserById = async (id) => {
   const result = await pool.query(
-    'SELECT id, name, email, role, phone, is_verified, verification_status, created_at FROM users WHERE id = $1',
+    'SELECT id, name, email, role, phone, is_verified, verification_status, COALESCE(token_version, 1) AS token_version, created_at FROM users WHERE id = $1',
     [id]
   );
   return result.rows[0];
@@ -45,7 +45,7 @@ export const findUserById = async (id) => {
 
 export const findUserWithPasswordById = async (id) => {
   const result = await pool.query(
-    'SELECT id, name, email, password, role, phone, is_verified FROM users WHERE id = $1',
+    'SELECT id, name, email, password, role, phone, is_verified, COALESCE(token_version, 1) AS token_version FROM users WHERE id = $1',
     [id]
   );
   return result.rows[0];
@@ -53,8 +53,16 @@ export const findUserWithPasswordById = async (id) => {
 
 export const updateUserPassword = async (id, hashedPassword) => {
   const result = await pool.query(
-    'UPDATE users SET password = $1 WHERE id = $2 RETURNING id, email',
+    'UPDATE users SET password = $1, token_version = COALESCE(token_version, 1) + 1 WHERE id = $2 RETURNING id, email, token_version',
     [hashedPassword, id]
+  );
+  return result.rows[0];
+};
+
+export const incrementUserTokenVersion = async (id) => {
+  const result = await pool.query(
+    'UPDATE users SET token_version = COALESCE(token_version, 1) + 1 WHERE id = $1 RETURNING id, token_version',
+    [id]
   );
   return result.rows[0];
 };
