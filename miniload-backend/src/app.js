@@ -13,6 +13,10 @@ import paymentRoutes from './routes/paymentRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
 import referralRoutes from './routes/referralRoutes.js';
 import routeRoutes from './routes/routeRoutes.js';
+import locationRoutes from './routes/locationRoutes.js';
+import addressRoutes from './routes/addressRoutes.js';
+import graphqlRoutes from './routes/graphqlRoutes.js';
+import systemRoutes from './routes/systemRoutes.js';
 import {
   createRateLimiter,
   securityHeaders,
@@ -26,6 +30,7 @@ const frontendDistPath = path.resolve(__dirname, '../../miniload-frontend/dist')
 
 const app = express();
 app.set('trust proxy', 1);
+app.set('isShuttingDown', false);
 
 // Security headers
 app.use(securityHeaders);
@@ -57,13 +62,7 @@ const corsOptionsDelegate = (req, callback) => {
 
 app.use(cors(corsOptionsDelegate));
 
-// Rate limiters
-const authLimiter = createRateLimiter({
-  windowMs: 15 * 60 * 1000,
-  max: 30,
-  keyPrefix: 'auth',
-  message: 'Too many authentication attempts. Please try again in a few minutes.',
-});
+// Rate limiter (Sliding-Window Counter)
 
 const apiLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
@@ -79,11 +78,27 @@ app.use('/api/kyc', apiLimiter, express.json({ limit: '3mb' }), kycRoutes);
 app.use(express.json({ limit: '100kb' }));
 app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 
+// Health & Kubernetes Liveness/Readiness Probes
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', message: 'MiniLoad API Running' });
+  res.json({
+    status: app.get('isShuttingDown') ? 'draining' : 'ok',
+    message: 'MiniLoad API Running',
+    uptimeSec: Math.floor(process.uptime()),
+  });
 });
 
-app.use('/api/auth', authLimiter, authRoutes);
+app.get('/api/health/live', (req, res) => {
+  res.status(200).json({ status: 'alive', pid: process.pid });
+});
+
+app.get('/api/health/ready', (req, res) => {
+  if (app.get('isShuttingDown')) {
+    return res.status(503).json({ status: 'not_ready', reason: 'Graceful shutdown draining' });
+  }
+  return res.status(200).json({ status: 'ready', uptimeSec: Math.floor(process.uptime()) });
+});
+
+app.use('/api/auth', authRoutes);
 app.use('/api/bookings', apiLimiter, bookingRoutes);
 app.use('/api/admin', apiLimiter, adminRoutes);
 app.use('/api/ratings', apiLimiter, ratingRoutes);
@@ -91,17 +106,38 @@ app.use('/api/payments', apiLimiter, paymentRoutes);
 app.use('/api/notifications', apiLimiter, notificationRoutes);
 app.use('/api/referrals', apiLimiter, referralRoutes);
 app.use('/api/routes', apiLimiter, routeRoutes);
+app.use('/api/locations', locationRoutes);
+app.use('/api/addresses', apiLimiter, addressRoutes);
+app.use('/api/graphql', apiLimiter, graphqlRoutes);
+app.use('/api/system', systemRoutes);
 
 // Serve built frontend static assets and SPA fallback
 if (fs.existsSync(frontendDistPath)) {
-  app.use(express.static(frontendDistPath));
+  app.use(
+    express.static(frontendDistPath, {
+      setHeaders: (res, filePath) => {
+        if (
+          filePath.endsWith('index.html') ||
+          filePath.endsWith('sw.js') ||
+          filePath.endsWith('push-sw.js') ||
+          filePath.endsWith('manifest.webmanifest')
+        ) {
+          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        }
+        if (filePath.endsWith('.webmanifest')) {
+          res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+        }
+      },
+    })
+  );
 
   app.use((req, res, next) => {
     if (
-      req.method === 'GET' &&
+      (req.method === 'GET' || req.method === 'HEAD') &&
       !req.path.startsWith('/api') &&
       !req.path.startsWith('/socket.io')
     ) {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       return res.sendFile(path.join(frontendDistPath, 'index.html'));
     }
     next();

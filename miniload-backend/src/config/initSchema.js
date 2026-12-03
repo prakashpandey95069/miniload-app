@@ -192,7 +192,72 @@ export const ensureSchemaMigrations = async () => {
       ON user_recovery_codes (user_id, used_at);
     `);
 
-    console.log('✅ Database schema verified (OTP, KYC, Payment, Push, Referrals, Payouts, Auth Hardening ready)');
+    await pool.query(`
+      ALTER TABLE bookings
+        ADD COLUMN IF NOT EXISTS scheduled_at TIMESTAMP,
+        ADD COLUMN IF NOT EXISTS stops JSONB DEFAULT '[]'::jsonb,
+        ADD COLUMN IF NOT EXISTS share_token VARCHAR(64) UNIQUE,
+        ADD COLUMN IF NOT EXISTS sos_active BOOLEAN NOT NULL DEFAULT FALSE,
+        ADD COLUMN IF NOT EXISTS sos_triggered_at TIMESTAMP;
+    `);
+
+    await pool.query(`
+      CREATE INDEX IF NOT EXISTS idx_bookings_share_token
+      ON bookings (share_token);
+    `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS saved_addresses (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        label VARCHAR(60) NOT NULL,
+        tag VARCHAR(24) NOT NULL DEFAULT 'other',
+        address TEXT NOT NULL,
+        latitude DOUBLE PRECISION NOT NULL,
+        longitude DOUBLE PRECISION NOT NULL,
+        pincode VARCHAR(12),
+        contact_name VARCHAR(80),
+        contact_phone VARCHAR(20),
+        is_default BOOLEAN NOT NULL DEFAULT FALSE,
+        created_at TIMESTAMP DEFAULT NOW(),
+        updated_at TIMESTAMP DEFAULT NOW()
+      );
+    `);
+
+    await pool.query(`
+      CREATE INDEX IF NOT EXISTS idx_saved_addresses_user
+      ON saved_addresses (user_id, is_default DESC, updated_at DESC);
+    `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS sos_alerts (
+        id SERIAL PRIMARY KEY,
+        booking_id INTEGER NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
+        triggered_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        triggered_by_role VARCHAR(24) NOT NULL,
+        latitude DOUBLE PRECISION,
+        longitude DOUBLE PRECISION,
+        note TEXT,
+        status VARCHAR(24) NOT NULL DEFAULT 'open',
+        created_at TIMESTAMP DEFAULT NOW()
+      );
+    `);
+
+    await pool.query(`
+      CREATE INDEX IF NOT EXISTS idx_sos_alerts_booking
+      ON sos_alerts (booking_id, created_at DESC);
+    `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS driver_shift_goals (
+        driver_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        daily_target_inr INTEGER NOT NULL DEFAULT 1500,
+        daily_trips_target INTEGER NOT NULL DEFAULT 5,
+        updated_at TIMESTAMP DEFAULT NOW()
+      );
+    `);
+
+    console.log('✅ Database schema verified (OTP, KYC, Payment, Push, Referrals, Payouts, Auth Hardening, Addresses, Multi-Stop, SOS, Analytics ready)');
   } catch (error) {
     console.warn('⚠️ Schema migration check warning:', error.message);
   }

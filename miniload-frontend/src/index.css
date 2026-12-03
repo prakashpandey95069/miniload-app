@@ -23,6 +23,7 @@
     color-scheme: light;
     background-color: var(--color-surface);
     color: var(--color-ink);
+    overflow-x: clip;
   }
 
   html.dark {
@@ -40,7 +41,16 @@
   body {
     background-color: var(--color-surface);
     color: var(--color-ink);
+    overflow-x: clip;
     transition: background-color 180ms ease, color 180ms ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  @media (display-mode: standalone) {
+    html,
+    body {
+      overscroll-behavior-y: none;
+    }
   }
 
   html.dark input,

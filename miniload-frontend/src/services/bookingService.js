@@ -31,6 +31,7 @@ export const estimateFare = async ({
   pickupLng,
   dropLat,
   dropLng,
+  stops = [],
 }) => {
   const res = await fetch(
     `${API_BASE_URL}/estimate`,
@@ -44,6 +45,7 @@ export const estimateFare = async ({
         pickupLng,
         dropLat,
         dropLng,
+        stops: Array.isArray(stops) ? stops : [],
       }),
     }
   );
@@ -104,6 +106,9 @@ export const createBooking = async (bookingData) => {
       applyReferralCredit: Boolean(
         bookingData.applyReferralCredit
       ),
+
+      scheduledAt: bookingData.scheduledAt || null,
+      stops: Array.isArray(bookingData.stops) ? bookingData.stops : [],
     }),
   });
 
@@ -386,3 +391,91 @@ export const getBookingDriverProfile = async (bookingId) => {
 
   return data;
 };
+
+// =========================================
+// LIVE TRIP SHARE LINK (CREATE / REVOKE / PUBLIC READ)
+// =========================================
+
+export const createBookingShareLink = async (bookingId, regenerate = false) => {
+  const res = await fetch(`${API_BASE_URL}/${bookingId}/share`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify({ regenerate }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || 'Failed to create share link.');
+  }
+  return data;
+};
+
+export const revokeBookingShareLink = async (bookingId) => {
+  const res = await fetch(`${API_BASE_URL}/${bookingId}/share`, {
+    method: 'DELETE',
+    headers: authHeaders(),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || 'Failed to revoke share link.');
+  }
+  return data;
+};
+
+export const getSharedBooking = async (token) => {
+  const res = await fetch(`${API_BASE_URL}/shared/${encodeURIComponent(token)}`, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || 'Shared trip link is invalid or revoked.');
+  }
+  return data;
+};
+
+// =========================================
+// SOS EMERGENCY SAFETY ALERT
+// =========================================
+
+export const triggerBookingSos = async (bookingId, { latitude = null, longitude = null, note = '' } = {}) => {
+  const res = await fetch(`${API_BASE_URL}/${bookingId}/sos`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify({ latitude, longitude, note }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || 'Failed to send SOS alert.');
+  }
+  return data;
+};
+
+// =========================================
+// DRIVER EARNINGS ANALYTICS & DAILY SHIFT GOALS
+// =========================================
+
+export const getDriverAnalytics = async (days = 7) => {
+  const res = await fetch(`${API_BASE_URL}/driver/analytics?days=${days === 30 ? 30 : 7}`, {
+    method: 'GET',
+    headers: authHeaders(),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || 'Failed to load earnings analytics.');
+  }
+  return data;
+};
+
+export const updateDriverShiftGoal = async ({ dailyTargetInr, dailyTripsTarget }) => {
+  const res = await fetch(`${API_BASE_URL}/driver/analytics/goal`, {
+    method: 'PUT',
+    headers: authHeaders(),
+    body: JSON.stringify({ dailyTargetInr, dailyTripsTarget }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || 'Failed to update shift goal.');
+  }
+  return data;
+};
+

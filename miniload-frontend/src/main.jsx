@@ -16,6 +16,21 @@ console.error = (...args) => {
   }
 }
 
+// Auto-refresh once when an updated PWA service worker activates
+if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+  let hasReloadedForSw = false
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hasReloadedForSw) return
+    hasReloadedForSw = true
+    window.location.reload()
+  })
+  navigator.serviceWorker.getRegistrations?.().then((regs) => {
+    regs.forEach((reg) => {
+      reg.update().catch(() => {})
+    })
+  }).catch(() => {})
+}
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <App />

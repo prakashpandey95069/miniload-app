@@ -31,6 +31,21 @@ const VEHICLES = [
 const URBAN_ROAD_FACTOR = 1.25;
 const MIN_BILLABLE_KM = 1;
 const FRAGILE_SURCHARGE = 50;
+export const STOP_HANDLING_FEE = 40;
+
+const haversineStraightKm = (lat1, lng1, lat2, lng2) => {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) *
+      Math.cos(toRad(lat2)) *
+      Math.sin(dLng / 2) ** 2;
+
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+};
 
 export const calculateDistanceKm = (
   pickupLat,
@@ -52,19 +67,35 @@ export const calculateDistanceKm = (
     return null;
   }
 
-  const toRad = (deg) => (deg * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
-
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) *
-      Math.cos(toRad(lat2)) *
-      Math.sin(dLng / 2) ** 2;
-
-  const straightKm = 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  const straightKm = haversineStraightKm(lat1, lng1, lat2, lng2);
   const roadEstimateKm = Math.max(MIN_BILLABLE_KM, straightKm * URBAN_ROAD_FACTOR);
 
+  return Number(roadEstimateKm.toFixed(1));
+};
+
+export const calculateMultiStopDistanceKm = (points) => {
+  if (!Array.isArray(points) || points.length < 2) return null;
+
+  let totalStraightKm = 0;
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const aLat = Number(points[i]?.lat);
+    const aLng = Number(points[i]?.lng);
+    const bLat = Number(points[i + 1]?.lat);
+    const bLng = Number(points[i + 1]?.lng);
+
+    if (
+      !Number.isFinite(aLat) ||
+      !Number.isFinite(aLng) ||
+      !Number.isFinite(bLat) ||
+      !Number.isFinite(bLng)
+    ) {
+      return null;
+    }
+
+    totalStraightKm += haversineStraightKm(aLat, aLng, bLat, bLng);
+  }
+
+  const roadEstimateKm = Math.max(MIN_BILLABLE_KM, totalStraightKm * URBAN_ROAD_FACTOR);
   return Number(roadEstimateKm.toFixed(1));
 };
 
@@ -80,18 +111,23 @@ export const calculateFareBreakdown = (
   vehicle,
   weight,
   isFragile,
-  distanceKm = null
+  distanceKm = null,
+  stopCount = 0
 ) => {
   const billableKm =
     Number.isFinite(Number(distanceKm)) && Number(distanceKm) > 0
       ? Number(distanceKm)
       : MIN_BILLABLE_KM;
 
+  const validStops = Math.max(0, Math.min(3, Math.floor(Number(stopCount) || 0)));
+
   const baseFare = vehicle.baseFare;
   const distanceCharge = Math.round(billableKm * vehicle.perKmRate);
   const weightCharge = Math.round(weight * vehicle.perKgRate);
   const fragileCharge = isFragile ? FRAGILE_SURCHARGE : 0;
-  const estimatedFare = baseFare + distanceCharge + weightCharge + fragileCharge;
+  const multiStopCharge = validStops * STOP_HANDLING_FEE;
+  const estimatedFare =
+    baseFare + distanceCharge + weightCharge + fragileCharge + multiStopCharge;
 
   return {
     distanceKm: billableKm,
@@ -99,25 +135,40 @@ export const calculateFareBreakdown = (
     distanceCharge,
     weightCharge,
     fragileCharge,
+    stopCount: validStops,
+    multiStopCharge,
     estimatedFare,
   };
 };
 
-export const calculateFare = (vehicle, weight, isFragile, distanceKm = null) => {
-  return calculateFareBreakdown(vehicle, weight, isFragile, distanceKm)
+export const calculateFare = (
+  vehicle,
+  weight,
+  isFragile,
+  distanceKm = null,
+  stopCount = 0
+) => {
+  return calculateFareBreakdown(vehicle, weight, isFragile, distanceKm, stopCount)
     .estimatedFare;
 };
 
 export const getVehicleOptionsWithFare = (
   weight,
   isFragile,
-  distanceKm = null
+  distanceKm = null,
+  stopCount = 0
 ) => {
   const suitable = getSuitableVehicles(weight, isFragile);
 
   return suitable
     .map((v) => {
-      const breakdown = calculateFareBreakdown(v, weight, isFragile, distanceKm);
+      const breakdown = calculateFareBreakdown(
+        v,
+        weight,
+        isFragile,
+        distanceKm,
+        stopCount
+      );
       return {
         ...v,
         distanceKm: breakdown.distanceKm,

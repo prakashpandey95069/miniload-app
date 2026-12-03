@@ -9,6 +9,7 @@ import {
   MapPin,
   Navigation,
   Gift,
+  CalendarClock,
 } from 'lucide-react';
 
 import {
@@ -163,6 +164,10 @@ export default function Booking() {
 
           dropLng:
             bookingDetails.dropLocation?.longitude,
+
+          stops: Array.isArray(bookingDetails.stops)
+            ? bookingDetails.stops
+            : [],
         });
 
         const availableVehicles = data.vehicles || [];
@@ -270,6 +275,13 @@ export default function Booking() {
 
         applyReferralCredit:
           availableCredits > 0 && useReferralCredit,
+
+        scheduledAt:
+          bookingDetails.scheduledAt || null,
+
+        stops: Array.isArray(bookingDetails.stops)
+          ? bookingDetails.stops
+          : [],
       };
 
       console.log(
@@ -386,6 +398,26 @@ export default function Booking() {
 
           </div>
 
+          {Array.isArray(bookingDetails.stops) &&
+            bookingDetails.stops.map((stop, idx) => (
+              <React.Fragment key={`booking-stop-${idx}`}>
+                <div className="border-l-2 border-dashed border-surface-alt ml-4 h-4" />
+                <div className="flex items-start gap-3">
+                  <div className="w-8 h-8 rounded-full bg-brand-yellow/25 border border-brand-yellow text-brand-black font-display font-extrabold text-xs flex items-center justify-center shrink-0 tabular-nums">
+                    {idx + 1}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs text-muted mb-0.5">
+                      Stop {idx + 1}
+                    </p>
+                    <p className="font-semibold text-brand-black text-sm">
+                      {stop.address}
+                    </p>
+                  </div>
+                </div>
+              </React.Fragment>
+            ))}
+
           <div className="border-l-2 border-dashed border-surface-alt ml-4 h-4" />
 
           <div className="flex items-start gap-3">
@@ -408,6 +440,22 @@ export default function Booking() {
 
           </div>
 
+          {bookingDetails.scheduledAt && (
+            <div className="mt-3 pt-3 border-t border-surface-alt flex items-center gap-2 text-xs font-semibold text-brand-black">
+              <CalendarClock className="w-4 h-4 text-brand-yellow shrink-0" />
+              <span>
+                Scheduled for{' '}
+                {new Date(bookingDetails.scheduledAt).toLocaleString('en-IN', {
+                  weekday: 'short',
+                  day: 'numeric',
+                  month: 'short',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </span>
+            </div>
+          )}
+
           {/* DETAILS */}
 
           <div className="flex items-center gap-x-2.5 gap-y-1 mt-4 pt-3 border-t border-surface-alt text-muted text-xs flex-wrap tabular-nums">
@@ -421,6 +469,14 @@ export default function Booking() {
                 <span aria-hidden="true">·</span>
                 <span className="font-semibold text-brand-black">
                   ~{routeDistanceKm} km route
+                </span>
+              </>
+            )}
+            {Array.isArray(bookingDetails.stops) && bookingDetails.stops.length > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-semibold text-brand-black">
+                  {bookingDetails.stops.length} extra {bookingDetails.stops.length === 1 ? 'stop' : 'stops'}
                 </span>
               </>
             )}
@@ -572,6 +628,9 @@ export default function Booking() {
                         {v.fareBreakdown && (
                           <p className="text-[11px] text-muted mt-1 tabular-nums leading-snug">
                             Base ₹{v.fareBreakdown.baseFare} + Dist ₹{v.fareBreakdown.distanceCharge} + Load ₹{v.fareBreakdown.weightCharge}
+                            {v.fareBreakdown.multiStopCharge > 0
+                              ? ` + Stops ₹${v.fareBreakdown.multiStopCharge}`
+                              : ''}
                             {v.fareBreakdown.fragileCharge > 0
                               ? ` + Fragile ₹${v.fareBreakdown.fragileCharge}`
                               : ''}

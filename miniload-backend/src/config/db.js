@@ -17,6 +17,9 @@ const createMockPool = () => {
   const driverPayouts = [];
   const passwordResetTokens = [];
   const userRecoveryCodes = [];
+  const savedAddresses = [];
+  const sosAlerts = [];
+  const driverShiftGoals = new Map();
   let nextUserId = 1;
   let nextBookingId = 1;
   let nextRatingId = 1;
@@ -27,6 +30,8 @@ const createMockPool = () => {
   let nextPayoutId = 1;
   let nextResetTokenId = 1;
   let nextRecoveryCodeId = 1;
+  let nextSavedAddressId = 1;
+  let nextSosAlertId = 1;
 
   const haversineKm = (lat1, lon1, lat2, lon2) => {
     const toRad = (deg) => (deg * Math.PI) / 180;
@@ -744,7 +749,20 @@ const createMockPool = () => {
         pickup_otp,
         delivery_otp,
         referral_discount,
+        scheduled_at,
+        rawStops,
       ] = params;
+      let parsedStops = [];
+      if (Array.isArray(rawStops)) {
+        parsedStops = rawStops;
+      } else if (typeof rawStops === 'string' && rawStops.trim()) {
+        try {
+          const decoded = JSON.parse(rawStops);
+          if (Array.isArray(decoded)) parsedStops = decoded;
+        } catch {
+          parsedStops = [];
+        }
+      }
       const booking = {
         id: nextBookingId++,
         customer_id: Number(customer_id),
@@ -763,6 +781,11 @@ const createMockPool = () => {
         referral_discount: Number(referral_discount) || 0,
         pickup_otp: pickup_otp || null,
         delivery_otp: delivery_otp || null,
+        scheduled_at: scheduled_at || null,
+        stops: parsedStops,
+        share_token: null,
+        sos_active: false,
+        sos_triggered_at: null,
         status: 'pending',
         payment_status: 'pending',
         payment_method: null,
@@ -1412,6 +1435,191 @@ const createMockPool = () => {
       if (!entry) return { rows: [] };
       entry.used_at = new Date().toISOString();
       return { rows: [{ id: entry.id, used_at: entry.used_at }] };
+    }
+
+    // --- SHARE TOKEN & SOS ON BOOKINGS ---
+    if (sql.startsWith('UPDATE bookings SET share_token = $1 WHERE id = $2 AND customer_id = $3')) {
+      const [token, bookingId, customerId] = params;
+      const booking = bookings.find(
+        (b) => b.id === Number(bookingId) && b.customer_id === Number(customerId)
+      );
+      if (!booking) return { rows: [] };
+      booking.share_token = token;
+      return { rows: [{ ...booking }] };
+    }
+
+    if (sql.startsWith('UPDATE bookings SET share_token = NULL WHERE id = $1 AND customer_id = $2')) {
+      const [bookingId, customerId] = params;
+      const booking = bookings.find(
+        (b) => b.id === Number(bookingId) && b.customer_id === Number(customerId)
+      );
+      if (!booking) return { rows: [] };
+      booking.share_token = null;
+      return { rows: [{ ...booking }] };
+    }
+
+    if (sql.includes('FROM bookings WHERE share_token = $1')) {
+      const token = String(params[0] || '');
+      const booking = bookings.find((b) => b.share_token && b.share_token === token);
+      return { rows: booking ? [{ ...booking }] : [] };
+    }
+
+    if (sql.startsWith('UPDATE bookings SET sos_active = TRUE, sos_triggered_at = NOW() WHERE id = $1')) {
+      const bookingId = Number(params[0]);
+      const booking = bookings.find((b) => b.id === bookingId);
+      if (!booking) return { rows: [] };
+      booking.sos_active = true;
+      booking.sos_triggered_at = new Date().toISOString();
+      return { rows: [{ ...booking }] };
+    }
+
+    if (sql.includes("SELECT id FROM users WHERE role = 'admin'")) {
+      return {
+        rows: users.filter((u) => u.role === 'admin').map((u) => ({ id: u.id })),
+      };
+    }
+
+    // --- SAVED ADDRESSES ---
+    if (sql.includes('FROM saved_addresses WHERE user_id = $1')) {
+      const userId = Number(params[0]);
+      const rows = savedAddresses
+        .filter((a) => a.user_id === userId)
+        .sort((a, b) => {
+          if (Boolean(b.is_default) !== Boolean(a.is_default)) {
+            return Number(Boolean(b.is_default)) - Number(Boolean(a.is_default));
+          }
+          return new Date(b.updated_at) - new Date(a.updated_at);
+        })
+        .map((a) => ({ ...a }));
+      return { rows };
+    }
+
+    if (sql.startsWith('UPDATE saved_addresses SET is_default = FALSE WHERE user_id = $1')) {
+      const userId = Number(params[0]);
+      for (const addr of savedAddresses) {
+        if (addr.user_id === userId) addr.is_default = false;
+      }
+      return { rows: [] };
+    }
+
+    if (sql.startsWith('INSERT INTO saved_addresses')) {
+      const [
+        user_id,
+        label,
+        tag,
+        address,
+        latitude,
+        longitude,
+        pincode,
+        contact_name,
+        contact_phone,
+        is_default,
+      ] = params;
+      const now = new Date().toISOString();
+      const entry = {
+        id: nextSavedAddressId++,
+        user_id: Number(user_id),
+        label,
+        tag: tag || 'other',
+        address,
+        latitude: Number(latitude),
+        longitude: Number(longitude),
+        pincode: pincode || null,
+        contact_name: contact_name || null,
+        contact_phone: contact_phone || null,
+        is_default: Boolean(is_default),
+        created_at: now,
+        updated_at: now,
+      };
+      savedAddresses.push(entry);
+      return { rows: [{ ...entry }] };
+    }
+
+    if (sql.startsWith('UPDATE saved_addresses SET label = $1')) {
+      const [
+        label,
+        tag,
+        address,
+        latitude,
+        longitude,
+        pincode,
+        contact_name,
+        contact_phone,
+        is_default,
+        id,
+        userId,
+      ] = params;
+      const entry = savedAddresses.find(
+        (a) => a.id === Number(id) && a.user_id === Number(userId)
+      );
+      if (!entry) return { rows: [] };
+      entry.label = label;
+      entry.tag = tag || 'other';
+      entry.address = address;
+      entry.latitude = Number(latitude);
+      entry.longitude = Number(longitude);
+      entry.pincode = pincode || null;
+      entry.contact_name = contact_name || null;
+      entry.contact_phone = contact_phone || null;
+      entry.is_default = Boolean(is_default);
+      entry.updated_at = new Date().toISOString();
+      return { rows: [{ ...entry }] };
+    }
+
+    if (sql.startsWith('DELETE FROM saved_addresses WHERE id = $1 AND user_id = $2')) {
+      const [id, userId] = params;
+      const idx = savedAddresses.findIndex(
+        (a) => a.id === Number(id) && a.user_id === Number(userId)
+      );
+      if (idx === -1) return { rows: [] };
+      const [removed] = savedAddresses.splice(idx, 1);
+      return { rows: [{ id: removed.id }] };
+    }
+
+    // --- SOS ALERTS ---
+    if (sql.startsWith('INSERT INTO sos_alerts')) {
+      const [booking_id, triggered_by_user_id, triggered_by_role, latitude, longitude, note] = params;
+      const entry = {
+        id: nextSosAlertId++,
+        booking_id: Number(booking_id),
+        triggered_by_user_id: Number(triggered_by_user_id),
+        triggered_by_role,
+        latitude: latitude !== null && latitude !== undefined ? Number(latitude) : null,
+        longitude: longitude !== null && longitude !== undefined ? Number(longitude) : null,
+        note: note || null,
+        status: 'open',
+        created_at: new Date().toISOString(),
+      };
+      sosAlerts.push(entry);
+      return { rows: [{ ...entry }] };
+    }
+
+    if (sql.includes('FROM sos_alerts WHERE booking_id = $1')) {
+      const bookingId = Number(params[0]);
+      const rows = sosAlerts
+        .filter((s) => s.booking_id === bookingId)
+        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+        .map((s) => ({ ...s }));
+      return { rows };
+    }
+
+    // --- DRIVER SHIFT GOALS ---
+    if (sql.includes('FROM driver_shift_goals WHERE driver_id = $1')) {
+      const driverId = Number(params[0]);
+      const existing = driverShiftGoals.get(driverId);
+      return { rows: existing ? [{ ...existing }] : [] };
+    }
+
+    if (sql.startsWith('INSERT INTO driver_shift_goals')) {
+      const [driver_id, daily_target_inr, daily_trips_target] = params;
+      const entry = {
+        driver_id: Number(driver_id),
+        daily_target_inr: Number(daily_target_inr),
+        daily_trips_target: Number(daily_trips_target),
+        updated_at: new Date().toISOString(),
+      };
+      driverShiftGoals.set(entry.driver_id, entry);
+      return { rows: [{ ...entry }] };
     }
 
     return { rows: [] };

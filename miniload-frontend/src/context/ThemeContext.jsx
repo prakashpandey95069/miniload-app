@@ -40,6 +40,10 @@ export function ThemeProvider({ children }) {
     root.classList.toggle('dark', isDark);
     root.dataset.theme = nextTheme;
     root.style.colorScheme = nextTheme;
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute('content', isDark ? '#0B0C10' : '#FAFAF8');
+    }
   }, []);
 
   useEffect(() => {

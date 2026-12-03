@@ -16,6 +16,11 @@ import {
   ExternalLink,
   KeyRound,
   Route as RouteIcon,
+  CalendarClock,
+  ShieldAlert,
+  LayoutGrid,
+  Target,
+  Lock,
 } from 'lucide-react';
 
 import {
@@ -24,6 +29,7 @@ import {
   updateBookingStatus,
   getMyDriverBookings,
   markPaymentPaid,
+  triggerBookingSos,
 } from '../../services/bookingService';
 
 import { useAuth } from '../../context/AuthContext';
@@ -31,9 +37,11 @@ import { connectSocket } from '../../services/socket';
 import { buildGoogleMapsDirectionsUrl } from '../../services/routeService';
 import DriverKycForm from '../../components/DriverKycForm';
 import DriverRouteOptimizer from '../../components/DriverRouteOptimizer';
+import DriverEarningsAnalytics from '../../components/DriverEarningsAnalytics';
 import PushOptInBanner from '../../components/PushOptInBanner';
 import ProfileNotificationSettings from '../../components/ProfileNotificationSettings';
 import ReferralRewardsCard from '../../components/ReferralRewardsCard';
+import TripChatPanel from '../../components/TripChatPanel';
 
 // --------------------------------------------------
 // STATUS
@@ -74,6 +82,40 @@ export default function DriverDashboard() {
   const [driverLocation, setDriverLocation] =
     useState(null);
   const [previewTrip, setPreviewTrip] = useState(null);
+  const [driverSosSendingId, setDriverSosSendingId] = useState(null);
+  const [driverSosSentIds, setDriverSosSentIds] = useState({});
+  const [showFullDashboardDuringTrip, setShowFullDashboardDuringTrip] =
+    useState(false);
+
+  const parseStops = (raw) => {
+    if (Array.isArray(raw)) return raw;
+    if (typeof raw === 'string' && raw.trim()) {
+      try {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  };
+
+  const handleDriverSos = async (tripId) => {
+    setDriverSosSendingId(tripId);
+    setError('');
+    try {
+      await triggerBookingSos(tripId, {
+        latitude: driverLocation?.lat ?? null,
+        longitude: driverLocation?.lng ?? null,
+        note: 'Driver emergency SOS triggered from active trip panel',
+      });
+      setDriverSosSentIds((prev) => ({ ...prev, [tripId]: true }));
+    } catch (err) {
+      setError(err.message || 'Failed to dispatch SOS alert. Dial 112 for urgent help.');
+    } finally {
+      setDriverSosSendingId(null);
+    }
+  };
 
   // --------------------------------------------------
   // LOAD DATA
@@ -396,7 +438,9 @@ export default function DriverDashboard() {
     try {
       await acceptBooking(id);
       setPreviewTrip((prev) => (prev && prev.id === id ? null : prev));
+      setShowFullDashboardDuringTrip(false);
       await loadData();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -516,6 +560,15 @@ export default function DriverDashboard() {
   const activeTrip =
     activeTrips[0] || null;
 
+  const hasActiveRide = activeTrips.length > 0;
+  const isFocusMode = hasActiveRide && !showFullDashboardDuringTrip;
+
+  useEffect(() => {
+    if (!hasActiveRide && showFullDashboardDuringTrip) {
+      setShowFullDashboardDuringTrip(false);
+    }
+  }, [hasActiveRide, showFullDashboardDuringTrip]);
+
   // --------------------------------------------------
   // VERIFICATION / DRIVER KYC
   // --------------------------------------------------
@@ -524,106 +577,160 @@ export default function DriverDashboard() {
     return <DriverKycForm />;
   }
 
-    // --------------------------------------------------
+  // --------------------------------------------------
   // UI
   // --------------------------------------------------
 
   return (
     <div className="min-h-screen bg-surface font-body">
 
-      {/* HEADER */}
+      {/* HEADER (COMPACT FOCUS BAR DURING ACTIVE RIDE) */}
 
-      <div className="bg-brand-black px-6 pt-6 pb-16">
+      <div
+        className={`bg-brand-black px-4 sm:px-6 ${
+          isFocusMode ? 'pt-4 pb-12' : 'pt-6 pb-16'
+        }`}
+      >
+        <div className="max-w-2xl mx-auto">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-brand-yellow font-display font-semibold text-xs sm:text-sm flex items-center gap-1.5">
+                {isFocusMode ? (
+                  <>
+                    <Target className="w-3.5 h-3.5 shrink-0" />
+                    <span>Active Ride Focus Mode</span>
+                  </>
+                ) : (
+                  <span>Driver</span>
+                )}
+              </p>
 
-        <p className="text-brand-yellow font-display font-semibold text-sm">
-          Driver
-        </p>
+              <h1 className="text-white font-display font-extrabold text-xl sm:text-2xl mt-0.5 truncate">
+                {isFocusMode && activeTrip
+                  ? `Trip #${activeTrip.id} · ${
+                      activeTrip.status === 'accepted'
+                        ? 'Heading to Pickup'
+                        : 'In Transit to Drop'
+                    }`
+                  : "Today's overview"}
+              </h1>
+            </div>
 
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <h1 className="text-white font-display font-extrabold text-2xl mt-1">
-              Today's overview
-            </h1>
+            <div className="flex items-center gap-2 shrink-0">
+              {hasActiveRide && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setShowFullDashboardDuringTrip((prev) => !prev)
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-display font-bold transition"
+                >
+                  {isFocusMode ? (
+                    <>
+                      <LayoutGrid className="w-3.5 h-3.5 text-brand-yellow" />
+                      <span>Overview</span>
+                    </>
+                  ) : (
+                    <>
+                      <Target className="w-3.5 h-3.5 text-brand-yellow" />
+                      <span>Focus Ride</span>
+                    </>
+                  )}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => loadData(true)}
+                disabled={refreshing}
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white/10 text-white flex items-center justify-center disabled:opacity-50"
+                title="Refresh dashboard"
+              >
+                <RefreshCw className={`w-4 h-4 sm:w-5 sm:h-5 ${refreshing ? 'animate-spin' : ''}`} />
+              </button>
+            </div>
           </div>
-
-          <button
-            type="button"
-            onClick={() => loadData(true)}
-            disabled={refreshing}
-            className="w-10 h-10 rounded-full bg-white/10 text-white flex items-center justify-center disabled:opacity-50"
-            title="Refresh dashboard"
-          >
-            <RefreshCw className={`w-5 h-5 ${refreshing ? 'animate-spin' : ''}`} />
-          </button>
         </div>
-
       </div>
 
-      <div className="max-w-2xl mx-auto px-4 -mt-10 relative z-10 space-y-5 pb-10">
+      <div
+        className={`max-w-2xl mx-auto px-4 relative z-10 space-y-5 pb-10 ${
+          isFocusMode ? '-mt-8' : '-mt-10'
+        }`}
+      >
 
-        <PushOptInBanner />
+        {!isFocusMode && <PushOptInBanner />}
 
-        {/* STATS */}
+        {/* STATS (HIDDEN IN FOCUS MODE) */}
 
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        {!isFocusMode && (
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
 
-          <div className="bg-white rounded-2xl p-4 shadow-sm text-center">
+            <div className="bg-white rounded-2xl p-4 shadow-sm text-center">
 
-            <IndianRupee className="w-5 h-5 text-success mx-auto mb-2" />
+              <IndianRupee className="w-5 h-5 text-success mx-auto mb-2" />
 
-            <p className="font-display font-extrabold text-lg text-brand-black">
-              ₹{earnings}
-            </p>
+              <p className="font-display font-extrabold text-lg text-brand-black tabular-nums">
+                ₹{earnings}
+              </p>
 
-            <p className="text-xs text-muted">
-              Earned
-            </p>
+              <p className="text-xs text-muted">
+                Earned
+              </p>
+
+            </div>
+
+            <div className="bg-white rounded-2xl p-4 shadow-sm text-center">
+
+              <CheckCircle2 className="w-5 h-5 text-brand-black mx-auto mb-2" />
+
+              <p className="font-display font-extrabold text-lg text-brand-black tabular-nums">
+                {completedToday}
+              </p>
+
+              <p className="text-xs text-muted">
+                Completed
+              </p>
+
+            </div>
+
+            <div className="bg-white rounded-2xl p-4 shadow-sm text-center">
+
+              <Navigation className="w-5 h-5 text-brand-yellow mx-auto mb-2" />
+
+              <p className="font-display font-extrabold text-lg text-brand-black tabular-nums">
+                {activeTrips.length}
+              </p>
+
+              <p className="text-xs text-muted">
+                Active
+              </p>
+
+            </div>
+
+            <div className="bg-white rounded-2xl p-4 shadow-sm text-center">
+
+              <WalletCards className="w-5 h-5 text-brand-yellow mx-auto mb-2" />
+
+              <p className="font-display font-extrabold text-lg text-brand-black tabular-nums">
+                {pendingPaymentTrips.length}
+              </p>
+
+              <p className="text-xs text-muted">
+                Payment Due
+              </p>
+
+            </div>
 
           </div>
+        )}
 
-          <div className="bg-white rounded-2xl p-4 shadow-sm text-center">
-
-            <CheckCircle2 className="w-5 h-5 text-brand-black mx-auto mb-2" />
-
-            <p className="font-display font-extrabold text-lg text-brand-black">
-              {completedToday}
-            </p>
-
-            <p className="text-xs text-muted">
-              Completed
-            </p>
-
-          </div>
-
-          <div className="bg-white rounded-2xl p-4 shadow-sm text-center">
-
-            <Navigation className="w-5 h-5 text-brand-yellow mx-auto mb-2" />
-
-            <p className="font-display font-extrabold text-lg text-brand-black">
-              {activeTrips.length}
-            </p>
-
-            <p className="text-xs text-muted">
-              Active
-            </p>
-
-          </div>
-
-          <div className="bg-white rounded-2xl p-4 shadow-sm text-center">
-
-            <WalletCards className="w-5 h-5 text-brand-yellow mx-auto mb-2" />
-
-            <p className="font-display font-extrabold text-lg text-brand-black">
-              {pendingPaymentTrips.length}
-            </p>
-
-            <p className="text-xs text-muted">
-              Payment Due
-            </p>
-
-          </div>
-
-        </div>
+        {/* EARNINGS ANALYTICS & DAILY SHIFT GOAL (HIDDEN IN FOCUS MODE) */}
+        {!isFocusMode && (
+          <DriverEarningsAnalytics
+            refreshTrigger={paidTrips.length + myTrips.length}
+          />
+        )}
 
         {/* ERROR */}
 
@@ -699,9 +806,9 @@ export default function DriverDashboard() {
 
                       </div>
 
-                      <div className="flex items-center gap-2 text-xs text-muted mb-3">
+                      <div className="flex items-center gap-2 text-xs text-muted mb-2">
 
-                        <MapPin className="w-3.5 h-3.5" />
+                        <MapPin className="w-3.5 h-3.5 shrink-0" />
 
                         <span className="line-clamp-2">
                           {trip.pickup_address}
@@ -710,6 +817,41 @@ export default function DriverDashboard() {
                         </span>
 
                       </div>
+
+                      {(() => {
+                        const tripStops = parseStops(trip.stops);
+                        return (
+                          <>
+                            {trip.scheduled_at && (
+                              <div className="flex items-center gap-1.5 text-xs font-semibold text-brand-black mb-2">
+                                <CalendarClock className="w-3.5 h-3.5 text-brand-yellow shrink-0" />
+                                <span>
+                                  Scheduled:{' '}
+                                  {new Date(trip.scheduled_at).toLocaleString('en-IN', {
+                                    day: 'numeric',
+                                    month: 'short',
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  })}
+                                </span>
+                              </div>
+                            )}
+
+                            {tripStops.length > 0 && (
+                              <div className="bg-surface-alt rounded-xl p-2.5 mb-3 space-y-1">
+                                <p className="text-[11px] font-display font-bold text-brand-black">
+                                  {tripStops.length} Intermediate {tripStops.length === 1 ? 'Stop' : 'Stops'}
+                                </p>
+                                {tripStops.map((s, idx) => (
+                                  <p key={`active-stop-${trip.id}-${idx}`} className="text-xs text-muted truncate">
+                                    {idx + 1}. {s.address}
+                                  </p>
+                                ))}
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
 
                       <div className="grid grid-cols-2 gap-2 mb-3">
                         <a
@@ -745,15 +887,49 @@ export default function DriverDashboard() {
                         </a>
                       </div>
 
-                      {trip.customer_phone && (
-                        <a
-                          href={`tel:${trip.customer_phone}`}
-                          className="w-full border border-surface-alt text-brand-black py-2.5 rounded-xl text-sm font-display font-bold flex items-center justify-center gap-2 mb-3"
+                      <div className="grid grid-cols-2 gap-2 mb-3">
+                        {trip.customer_phone ? (
+                          <a
+                            href={`tel:${trip.customer_phone}`}
+                            className="border border-surface-alt text-brand-black py-2.5 rounded-xl text-xs font-display font-bold flex items-center justify-center gap-1.5"
+                          >
+                            <Phone className="w-3.5 h-3.5" />
+                            Call Customer
+                          </a>
+                        ) : (
+                          <div className="border border-black/10 dark:border-white/10 bg-surface-alt text-muted py-2.5 px-2 rounded-xl text-[11px] font-display font-semibold flex items-center justify-center gap-1.5 text-center">
+                            <Lock className="w-3.5 h-3.5 shrink-0" />
+                            <span>Call unlocks at Pickup</span>
+                          </div>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => handleDriverSos(trip.id)}
+                          disabled={driverSosSendingId === trip.id || driverSosSentIds[trip.id] || trip.sos_active}
+                          className="border border-danger/30 bg-danger/10 text-danger py-2.5 rounded-xl text-xs font-display font-bold flex items-center justify-center gap-1.5 disabled:opacity-60"
                         >
-                          <Phone className="w-4 h-4" />
-                          Call Customer
-                        </a>
-                      )}
+                          {driverSosSendingId === trip.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <ShieldAlert className="w-3.5 h-3.5" />
+                          )}
+                          {driverSosSentIds[trip.id] || trip.sos_active
+                            ? 'SOS Active (112)'
+                            : 'Emergency SOS'}
+                        </button>
+                      </div>
+
+                      {/* PROTECTED IN-APP TRIP CHAT */}
+                      <div className="mb-3">
+                        <TripChatPanel
+                          bookingId={trip.id}
+                          viewerRole="driver"
+                          contactUnlocked={Boolean(trip.contact_unlocked || trip.customer_phone)}
+                          tripStatus={trip.status}
+                          compact
+                        />
+                      </div>
 
                       {(() => {
                         const requiresOtp =
@@ -966,10 +1142,10 @@ export default function DriverDashboard() {
             )}
 
             {/* ===================================== */}
-            {/* PAYMENT HISTORY */}
+            {/* PAYMENT HISTORY (HIDDEN IN FOCUS MODE) */}
             {/* ===================================== */}
 
-            {paidTrips.length > 0 && (
+            {!isFocusMode && paidTrips.length > 0 && (
               <div>
                 <h3 className="font-display font-bold text-brand-black mb-3">
                   Recent paid trips
@@ -991,7 +1167,7 @@ export default function DriverDashboard() {
                       </div>
 
                       <div className="text-right">
-                        <p className="font-display font-extrabold text-brand-black">
+                        <p className="font-display font-extrabold text-brand-black tabular-nums">
                           ₹{trip.estimated_fare}
                         </p>
                         <p className="text-xs text-success font-semibold mt-1">
@@ -1005,142 +1181,179 @@ export default function DriverDashboard() {
             )}
 
             {/* ===================================== */}
-            {/* NEW REQUESTS */}
+            {/* NEW REQUESTS (HIDDEN IN FOCUS MODE) */}
             {/* ===================================== */}
 
-            <div>
+            {!isFocusMode && (
+              <div>
 
-              <h3 className="font-display font-bold text-brand-black mb-3">
-                New requests ({available.length})
-              </h3>
+                <h3 className="font-display font-bold text-brand-black mb-3">
+                  New requests ({available.length})
+                </h3>
 
-              {previewTrip && (
-                <DriverRouteOptimizer
-                  trip={previewTrip}
-                  driverLocation={driverLocation}
-                  isPreview={true}
-                  onClosePreview={() => setPreviewTrip(null)}
-                />
-              )}
+                {previewTrip && (
+                  <DriverRouteOptimizer
+                    trip={previewTrip}
+                    driverLocation={driverLocation}
+                    isPreview={true}
+                    onClosePreview={() => setPreviewTrip(null)}
+                  />
+                )}
 
-              {available.length === 0 && (
-                <p className="text-sm text-muted bg-white p-5 rounded-2xl text-center">
-                  No new requests right now.
-                </p>
-              )}
+                {available.length === 0 && (
+                  <p className="text-sm text-muted bg-white p-5 rounded-2xl text-center">
+                    No new requests right now.
+                  </p>
+                )}
 
-              <div className="space-y-3">
+                <div className="space-y-3">
 
-                {available.map((request) => {
-                  const isPreviewing = previewTrip?.id === request.id;
+                  {available.map((request) => {
+                    const isPreviewing = previewTrip?.id === request.id;
 
-                  return (
-                    <div
-                      key={request.id}
-                      className={`bg-white rounded-2xl p-4 shadow-sm border transition-colors ${
-                        isPreviewing
-                          ? 'border-brand-yellow'
-                          : 'border-transparent'
-                      }`}
-                    >
+                    return (
+                      <div
+                        key={request.id}
+                        className={`bg-white rounded-2xl p-4 shadow-sm border transition-colors ${
+                          isPreviewing
+                            ? 'border-brand-yellow'
+                            : 'border-transparent'
+                        }`}
+                      >
 
-                      <div className="flex items-center justify-between mb-2">
+                        <div className="flex items-center justify-between mb-2">
 
-                        <span className="text-xs font-semibold text-muted">
-                          #{request.id}
-                        </span>
-
-                        <span className="font-display font-extrabold text-brand-black tabular-nums">
-                          ₹{request.estimated_fare}
-                        </span>
-
-                      </div>
-
-                      <div className="flex items-center gap-2 text-sm text-brand-black mb-1">
-
-                        <Package className="w-4 h-4" />
-
-                        {request.goods_category}
-                        {' '}
-                        ({request.approx_weight} kg)
-
-                        {request.is_fragile && (
-                          <span className="text-danger text-xs font-semibold">
-                            • Fragile
+                          <span className="text-xs font-semibold text-muted">
+                            #{request.id}
                           </span>
-                        )}
 
-                      </div>
+                          <span className="font-display font-extrabold text-brand-black tabular-nums">
+                            ₹{request.estimated_fare}
+                          </span>
 
-                      <div className="flex items-center gap-2 text-xs text-muted mb-3">
+                        </div>
 
-                        <MapPin className="w-3.5 h-3.5 shrink-0" />
+                        <div className="flex items-center gap-2 text-sm text-brand-black mb-1">
 
-                        <span>
-                          {request.pickup_address}
-                          {' → '}
-                          {request.drop_address}
-                        </span>
+                          <Package className="w-4 h-4" />
 
-                      </div>
+                          {request.goods_category}
+                          {' '}
+                          ({request.approx_weight} kg)
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPreviewTrip(isPreviewing ? null : request)
-                          }
-                          className={`w-full font-display font-bold py-2.5 rounded-xl text-sm flex items-center justify-center gap-2 border transition-colors ${
-                            isPreviewing
-                              ? 'bg-brand-yellow border-brand-yellow text-[#15140F]'
-                              : 'bg-surface-alt border-black/10 dark:border-white/15 text-brand-black hover:bg-black/10 dark:hover:bg-white/10'
-                          }`}
-                        >
-                          <RouteIcon className="w-4 h-4" />
-                          {isPreviewing ? 'Hide Route' : 'Optimize Route'}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleAccept(
-                              request.id
-                            )
-                          }
-                          disabled={
-                            actionLoadingId ===
-                            request.id
-                          }
-                          className="w-full bg-brand-black disabled:opacity-50 text-white font-display font-bold py-2.5 rounded-xl text-sm flex items-center justify-center gap-2"
-                        >
-
-                          {actionLoadingId ===
-                          request.id ? (
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                          ) : (
-                            <>
-                              <CheckCircle2 className="w-4 h-4" />
-                              Accept
-                            </>
+                          {request.is_fragile && (
+                            <span className="text-danger text-xs font-semibold">
+                              • Fragile
+                            </span>
                           )}
 
-                        </button>
-                      </div>
+                        </div>
 
-                    </div>
-                  );
-                })}
+                        <div className="flex items-center gap-2 text-xs text-muted mb-2">
+
+                          <MapPin className="w-3.5 h-3.5 shrink-0" />
+
+                          <span>
+                            {request.pickup_address}
+                            {' → '}
+                            {request.drop_address}
+                          </span>
+
+                        </div>
+
+                        {(() => {
+                          const reqStops = parseStops(request.stops);
+                          return (
+                            <>
+                              {request.scheduled_at && (
+                                <div className="flex items-center gap-1.5 text-xs font-semibold text-brand-black mb-2">
+                                  <CalendarClock className="w-3.5 h-3.5 text-brand-yellow shrink-0" />
+                                  <span>
+                                    Scheduled pickup:{' '}
+                                    {new Date(request.scheduled_at).toLocaleString('en-IN', {
+                                      day: 'numeric',
+                                      month: 'short',
+                                      hour: '2-digit',
+                                      minute: '2-digit',
+                                    })}
+                                  </span>
+                                </div>
+                              )}
+
+                              {reqStops.length > 0 && (
+                                <div className="bg-surface-alt rounded-xl p-2.5 mb-3 space-y-1">
+                                  <p className="text-[11px] font-display font-bold text-brand-black">
+                                    +{reqStops.length} Extra {reqStops.length === 1 ? 'Stop' : 'Stops'}
+                                  </p>
+                                  {reqStops.map((s, idx) => (
+                                    <p key={`req-stop-${request.id}-${idx}`} className="text-xs text-muted truncate">
+                                      {idx + 1}. {s.address}
+                                    </p>
+                                  ))}
+                                </div>
+                              )}
+                            </>
+                          );
+                        })()}
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPreviewTrip(isPreviewing ? null : request)
+                            }
+                            className={`w-full font-display font-bold py-2.5 rounded-xl text-sm flex items-center justify-center gap-2 border transition-colors ${
+                              isPreviewing
+                                ? 'bg-brand-yellow border-brand-yellow text-[#15140F]'
+                                : 'bg-surface-alt border-black/10 dark:border-white/15 text-brand-black hover:bg-black/10 dark:hover:bg-white/10'
+                            }`}
+                          >
+                            <RouteIcon className="w-4 h-4" />
+                            {isPreviewing ? 'Hide Route' : 'Optimize Route'}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleAccept(
+                                request.id
+                              )
+                            }
+                            disabled={
+                              actionLoadingId ===
+                              request.id
+                            }
+                            className="w-full bg-brand-black disabled:opacity-50 text-white font-display font-bold py-2.5 rounded-xl text-sm flex items-center justify-center gap-2"
+                          >
+
+                            {actionLoadingId ===
+                            request.id ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <>
+                                <CheckCircle2 className="w-4 h-4" />
+                                Accept
+                              </>
+                            )}
+
+                          </button>
+                        </div>
+
+                      </div>
+                    );
+                  })}
+
+                </div>
 
               </div>
-
-            </div>
+            )}
 
           </>
         )}
 
-        <ReferralRewardsCard />
+        {!isFocusMode && <ReferralRewardsCard />}
 
-        <ProfileNotificationSettings />
+        {!isFocusMode && <ProfileNotificationSettings />}
 
       </div>
     </div>

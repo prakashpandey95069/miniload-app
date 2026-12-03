@@ -4,6 +4,7 @@ import { LogOut, Moon, Sun } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import NotificationBell from './NotificationBell';
+import PWAInstallButton from './PWAInstallButton';
 
 export default function Navbar() {
   const navigate = useNavigate();
@@ -30,12 +31,14 @@ export default function Navbar() {
       : 'My Bookings';
 
   return (
-    <nav className="bg-white border-b border-surface-alt px-3 sm:px-6 py-3 flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-[1100] transition-colors duration-200">
+    <nav className="w-full max-w-full bg-white border-b border-surface-alt px-3.5 sm:px-6 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-[1100] transition-colors duration-200">
       <Link to="/" className="font-display font-extrabold text-brand-black text-lg sm:text-xl whitespace-nowrap shrink-0">
         Mini<span className="text-brand-yellow">Load</span>
       </Link>
 
-      <div className="flex items-center gap-2 sm:gap-4 min-w-0">
+      <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
+        <PWAInstallButton compact />
+
         <button
           type="button"
           onClick={toggleTheme}
@@ -61,7 +64,7 @@ export default function Navbar() {
           <>
             <Link
               to={dashboardPath}
-              className="text-xs sm:text-sm font-semibold text-brand-black hover:underline underline-offset-4 whitespace-nowrap shrink-0"
+              className="hidden sm:inline-block text-sm font-semibold text-brand-black hover:underline underline-offset-4 whitespace-nowrap shrink-0"
             >
               {dashboardLabel}
             </Link>

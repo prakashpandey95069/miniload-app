@@ -1,0 +1,101 @@
+# ==============================================================================
+# MiniLoad — Kubernetes Production Deployment & Internal ClusterIP Service
+# Zero-Downtime RollingUpdate + Liveness/Readiness Probes + Secret Injection
+# ==============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: miniload-api
+  namespace: miniload-prod
+  labels:
+    app: miniload-api
+    tier: backend
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: miniload-api
+  template:
+    metadata:
+      labels:
+        app: miniload-api
+        tier: backend
+    spec:
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+      containers:
+        - name: miniload-api
+          image: ghcr.io/miniload/platform:latest
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: PORT
+              value: "3000"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: miniload-secrets
+                  key: database-url
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: miniload-secrets
+                  key: jwt-secret
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: miniload-secrets
+                  key: redis-url
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
+            limits:
+              cpu: "1000m"
+              memory: "512Mi"
+          livenessProbe:
+            httpGet:
+              path: /api/health/live
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /api/health/ready
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            failureThreshold: 2
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/bin/sh", "-c", "sleep 5"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: miniload-api-svc
+  namespace: miniload-prod
+  labels:
+    app: miniload-api
+spec:
+  type: ClusterIP
+  selector:
+    app: miniload-api
+  ports:
+    - name: http
+      port: 80
+      targetPort: 3000

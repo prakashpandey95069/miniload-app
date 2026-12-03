@@ -1,0 +1,10 @@
+node_modules
+miniload-frontend/node_modules
+miniload-backend/node_modules
+miniload-frontend/dist
+.git
+.env
+.env.*
+!.env.example
+*.log
+.aistudio

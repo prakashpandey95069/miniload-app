@@ -1,0 +1,135 @@
+# ==============================================================================
+# MiniLoad — Multi-Container Orchestration & Docker Network Isolation
+# Networks:
+#   frontend-net : Public bridge exposing only NGINX Load Balancer (port 80)
+#   backend-net  : Internal isolated bridge for API pods, PostgreSQL, MongoDB, Redis
+# ==============================================================================
+
+services:
+  nginx-lb:
+    image: nginx:1.27-alpine
+    container_name: miniload-lb
+    ports:
+      - "80:80"
+    volumes:
+      - ./infra/nginx/load-balancer.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      miniload-api-1:
+        condition: service_healthy
+      miniload-api-2:
+        condition: service_healthy
+    networks:
+      - frontend-net
+      - backend-net
+    restart: unless-stopped
+
+  miniload-api-1:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: miniload-api-1
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      INSTANCE_ID: miniload-api-1
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET}
+      CLIENT_URL: ${CLIENT_URL}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - backend-net
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  miniload-api-2:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: miniload-api-2
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      INSTANCE_ID: miniload-api-2
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET}
+      CLIENT_URL: ${CLIENT_URL}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - backend-net
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: miniload-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-miniload}
+      POSTGRES_USER: ${POSTGRES_USER:-miniload_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - backend-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-miniload_app}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  mongodb:
+    image: mongo:7
+    container_name: miniload-mongo-analytics
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-miniload_analytics}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD}
+    volumes:
+      - mongodata:/data/db
+    networks:
+      - backend-net
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: miniload-redis
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - redisdata:/data
+    networks:
+      - backend-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+networks:
+  frontend-net:
+    driver: bridge
+  backend-net:
+    driver: bridge
+    internal: true
+
+volumes:
+  pgdata:
+  mongodata:
+  redisdata:

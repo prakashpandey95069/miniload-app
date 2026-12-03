@@ -25,7 +25,11 @@ export const createBooking = async (bookingData) => {
     pickupOtp,
     deliveryOtp,
     referralDiscount = 0,
+    scheduledAt = null,
+    stops = [],
   } = bookingData;
+
+  const serializedStops = JSON.stringify(Array.isArray(stops) ? stops : []);
 
   const result = await pool.query(
     `INSERT INTO bookings
@@ -47,7 +51,9 @@ export const createBooking = async (bookingData) => {
         estimated_fare,
         pickup_otp,
         delivery_otp,
-        referral_discount
+        referral_discount,
+        scheduled_at,
+        stops
       )
 
      VALUES
@@ -56,7 +62,8 @@ export const createBooking = async (bookingData) => {
         $4, $5,
         $6, $7,
         $8, $9, $10, $11, $12,
-        $13, $14, $15
+        $13, $14, $15,
+        $16, $17::jsonb
       )
 
      RETURNING *`,
@@ -80,6 +87,8 @@ export const createBooking = async (bookingData) => {
       pickupOtp || null,
       deliveryOtp || null,
       Math.max(0, Math.floor(Number(referralDiscount) || 0)),
+      scheduledAt || null,
+      serializedStops,
     ]
   );
 
@@ -263,6 +272,17 @@ export const getBookingById = async (
      WHERE id = $1
        AND customer_id = $2`,
     [bookingId, customerId]
+  );
+
+  return result.rows[0];
+};
+
+export const getBookingByIdAny = async (bookingId) => {
+  const result = await pool.query(
+    `SELECT *
+     FROM bookings
+     WHERE id = $1`,
+    [bookingId]
   );
 
   return result.rows[0];
@@ -467,4 +487,111 @@ export const getDriverCompletedTripsCount = async (driverId) => {
   );
 
   return Number(result.rows[0]?.completed_trips) || 0;
+};
+
+// --------------------------------------------------
+// LIVE TRIP SHARE LINK TOKENS
+// --------------------------------------------------
+
+export const setBookingShareToken = async (bookingId, customerId, shareToken) => {
+  const result = await pool.query(
+    `UPDATE bookings
+     SET share_token = $1
+     WHERE id = $2 AND customer_id = $3
+     RETURNING *`,
+    [shareToken, bookingId, customerId]
+  );
+  return result.rows[0];
+};
+
+export const clearBookingShareToken = async (bookingId, customerId) => {
+  const result = await pool.query(
+    `UPDATE bookings
+     SET share_token = NULL
+     WHERE id = $1 AND customer_id = $2
+     RETURNING *`,
+    [bookingId, customerId]
+  );
+  return result.rows[0];
+};
+
+export const getBookingByShareToken = async (shareToken) => {
+  const result = await pool.query(
+    `SELECT *
+     FROM bookings
+     WHERE share_token = $1`,
+    [shareToken]
+  );
+  return result.rows[0];
+};
+
+// --------------------------------------------------
+// SOS EMERGENCY ALERTS
+// --------------------------------------------------
+
+export const createSosAlert = async ({
+  bookingId,
+  triggeredByUserId,
+  triggeredByRole,
+  latitude = null,
+  longitude = null,
+  note = null,
+}) => {
+  const alertResult = await pool.query(
+    `INSERT INTO sos_alerts
+      (booking_id, triggered_by_user_id, triggered_by_role, latitude, longitude, note)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING *`,
+    [bookingId, triggeredByUserId, triggeredByRole, latitude, longitude, note]
+  );
+
+  await pool.query(
+    `UPDATE bookings
+     SET sos_active = TRUE, sos_triggered_at = NOW()
+     WHERE id = $1
+     RETURNING *`,
+    [bookingId]
+  );
+
+  return alertResult.rows[0];
+};
+
+export const getAdminUserIds = async () => {
+  const result = await pool.query(
+    `SELECT id FROM users WHERE role = 'admin'`
+  );
+  return result.rows.map((r) => Number(r.id)).filter(Number.isFinite);
+};
+
+// --------------------------------------------------
+// DRIVER SHIFT GOALS
+// --------------------------------------------------
+
+export const getDriverShiftGoal = async (driverId) => {
+  const result = await pool.query(
+    `SELECT *
+     FROM driver_shift_goals
+     WHERE driver_id = $1`,
+    [driverId]
+  );
+  return result.rows[0] || null;
+};
+
+export const upsertDriverShiftGoal = async (
+  driverId,
+  dailyTargetInr,
+  dailyTripsTarget
+) => {
+  const result = await pool.query(
+    `INSERT INTO driver_shift_goals (driver_id, daily_target_inr, daily_trips_target, updated_at)
+     VALUES ($1, $2, $3, NOW())
+     ON CONFLICT (driver_id)
+     DO UPDATE SET
+       daily_target_inr = EXCLUDED.daily_target_inr,
+       daily_trips_target = EXCLUDED.daily_trips_target,
+       updated_at = NOW()
+     RETURNING *`,
+    [driverId, dailyTargetInr, dailyTripsTarget]
+  );
+  return result.rows[0];
 };

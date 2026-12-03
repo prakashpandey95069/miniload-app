@@ -1,0 +1,30 @@
+{
+  "appId": "com.miniload.app",
+  "appName": "MiniLoad",
+  "webDir": "miniload-frontend/dist",
+  "server": {
+    "androidScheme": "https",
+    "iosScheme": "https"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1800,
+      "backgroundColor": "#15140F",
+      "showSpinner": false,
+      "androidScaleType": "CENTER_CROP"
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#15140F"
+    }
+  },
+  "android": {
+    "backgroundColor": "#15140F",
+    "allowMixedContent": false
+  },
+  "ios": {
+    "backgroundColor": "#15140F",
+    "contentInset": "automatic",
+    "limitsNavigationsToAppBoundDomains": true
+  }
+}

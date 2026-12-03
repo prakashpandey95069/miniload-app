@@ -370,6 +370,7 @@ export default function Home() {
                     <LocationSearch
                       value={formData.pickup}
                       placeholder="Pickup address"
+                      rightInsetClass="pr-28"
                       onChange={(location) => {
 
                         setFormData((prev) => ({

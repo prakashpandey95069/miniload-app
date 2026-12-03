@@ -373,11 +373,18 @@ export default function DriverProfileModal({
 
         {/* Sticky Contact Footer */}
         <div className="px-5 py-4 bg-surface border-t border-black/8 shrink-0 space-y-2.5">
-          {displayPhone && (
+          {displayPhone ? (
             <div className="flex items-center justify-between text-xs">
               <span className="text-muted">Driver contact number</span>
               <span className="font-display font-bold text-brand-black tabular-nums">
                 {displayPhone}
+              </span>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between text-xs gap-2">
+              <span className="text-muted">Driver contact</span>
+              <span className="font-display font-semibold text-brand-black text-right">
+                {profile?.maskedPhone || initialDriver?.masked_phone || "Masked until Pickup OTP"}
               </span>
             </div>
           )}
@@ -394,11 +401,11 @@ export default function DriverProfileModal({
             ) : (
               <button
                 type="button"
-                disabled
-                className="flex-1 inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-surface-alt text-muted font-display font-bold text-sm cursor-not-allowed"
+                onClick={onClose}
+                className="flex-1 inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-surface-alt text-brand-black font-display font-bold text-xs transition"
               >
-                <Phone className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>Contact Unavailable</span>
+                <ShieldCheck className="w-4 h-4 text-success shrink-0" aria-hidden="true" />
+                <span>Use Protected In-App Chat (Unlocks after Pickup OTP)</span>
               </button>
             )}
 

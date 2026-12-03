@@ -1,5 +1,8 @@
 import http from 'http';
 import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { Server } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import app from './src/app.js';
@@ -9,23 +12,74 @@ import dotenv from 'dotenv';
 
 import { updateDriverLocation, findUserById } from './src/models/userModel.js';
 import { parseCookies, SESSION_COOKIE_NAME } from './src/middlewares/authMiddleware.js';
-import { markPickupArrivedNotified } from './src/models/bookingModel.js';
+import {
+  markPickupArrivedNotified,
+  getBookingAccessById,
+} from './src/models/bookingModel.js';
 import { calculateDistanceKm } from './src/utils/vehicleMatching.js';
 import { dispatchNotification } from './src/services/notificationService.js';
 
+const __serverFilename = fileURLToPath(import.meta.url);
+const __serverDirname = path.dirname(__serverFilename);
+
 const PICKUP_ARRIVAL_RADIUS_KM = 0.3;
+
+// Bounded in-memory trip chat store per booking (max 30 messages/booking, 200 bookings)
+const tripChatStore = new Map();
+
+// Anti-bypass message sanitizer: blocks raw phone numbers & UPI IDs before Pickup OTP
+const redactOffPlatformContact = (rawText) => {
+  const original = String(rawText || '').trim().slice(0, 320);
+  let text = original;
+  let redacted = false;
+
+  // Match Indian/international phone patterns including spaces, dashes, dots
+  const phoneRegex = /(?:\+?\d[\s.\-()]*){7,14}/g;
+  text = text.replace(phoneRegex, (match) => {
+    const digitCount = match.replace(/\D/g, '').length;
+    if (digitCount >= 7) {
+      redacted = true;
+      return '[Contact hidden until Pickup OTP]';
+    }
+    return match;
+  });
+
+  // Match common UPI IDs (e.g., name@ybl, 9876@okaxis, user@upi, paytm, ibl, axl)
+  const upiRegex = /\b[a-zA-Z0-9._-]{2,}@(?:upi|ybl|ibl|axl|okhdfcbank|okaxis|okicici|oksbi|paytm|apl|fbl|waicici|wahdfcbank)\b/gi;
+  if (upiRegex.test(text)) {
+    redacted = true;
+    text = text.replace(upiRegex, '[UPI hidden until Pickup OTP]');
+  }
+
+  return { text, redacted };
+};
 
 dotenv.config();
 
 // --------------------------------------------------
-// ENV VALIDATION
+// ENV VALIDATION & STABLE RUNTIME JWT SECRET
 // --------------------------------------------------
 
 if (!process.env.JWT_SECRET) {
-  console.warn(
-    '⚠️ JWT_SECRET is not set. Generating ephemeral in-memory signing key for this session.'
-  );
-  process.env.JWT_SECRET = crypto.randomBytes(32).toString('hex');
+  const secretFilePath = path.join(__serverDirname, '.runtime-jwt-secret');
+  try {
+    if (fs.existsSync(secretFilePath)) {
+      const persisted = fs.readFileSync(secretFilePath, 'utf8').trim();
+      if (persisted.length >= 32) {
+        process.env.JWT_SECRET = persisted;
+      }
+    }
+    if (!process.env.JWT_SECRET) {
+      const generated = crypto.randomBytes(32).toString('hex');
+      fs.writeFileSync(secretFilePath, generated, { mode: 0o600 });
+      process.env.JWT_SECRET = generated;
+      console.warn(
+        '⚠️ JWT_SECRET is not set. Created persistent local signing key so sessions survive restarts.'
+      );
+    }
+  } catch {
+    process.env.JWT_SECRET = crypto.randomBytes(32).toString('hex');
+  }
 }
 
 if (!process.env.DATABASE_URL) {
@@ -106,6 +160,7 @@ io.use(async (socket, next) => {
 
     socket.user = {
       id: dbUser.id,
+      name: dbUser.name || 'User',
       role: dbUser.role,
       tv: currentVersion,
     };
@@ -122,7 +177,7 @@ io.use(async (socket, next) => {
 // --------------------------------------------------
 
 io.on('connection', (socket) => {
-  const { id, role } = socket.user;
+  const { id, role, name } = socket.user;
 
   console.log(
     `🔌 Socket connected: user=${id}, role=${role}`
@@ -135,7 +190,7 @@ io.on('connection', (socket) => {
   socket.join(`user-${id}`);
 
   // ------------------------------------------------
-  // DRIVER ROOM
+  // ROLE ROOMS (DRIVERS & ADMINS)
   // ------------------------------------------------
 
   if (role === 'driver') {
@@ -145,6 +200,137 @@ io.on('connection', (socket) => {
       `🚚 Driver ${id} joined drivers room`
     );
   }
+
+  if (role === 'admin') {
+    socket.join('admins');
+
+    console.log(
+      `🛡️ Admin ${id} joined admins live-tracking room`
+    );
+  }
+
+  // ------------------------------------------------
+  // ANTI-BYPASS SECURE IN-APP TRIP CHAT
+  // ------------------------------------------------
+
+  socket.on('trip-chat-join', async (payload, ack) => {
+    try {
+      const bookingId = Number(payload?.bookingId);
+      if (!Number.isInteger(bookingId) || bookingId <= 0) {
+        if (typeof ack === 'function') ack({ ok: false, message: 'Invalid booking ID' });
+        return;
+      }
+
+      const access = await getBookingAccessById(bookingId);
+      if (!access) {
+        if (typeof ack === 'function') ack({ ok: false, message: 'Booking not found' });
+        return;
+      }
+
+      const isAuthorized =
+        role === 'admin' ||
+        Number(access.customer_id) === Number(id) ||
+        Number(access.driver_id) === Number(id);
+
+      if (!isAuthorized) {
+        if (typeof ack === 'function') ack({ ok: false, message: 'Unauthorized for trip chat' });
+        return;
+      }
+
+      socket.join(`trip-chat-${bookingId}`);
+      const history = tripChatStore.get(bookingId) || [];
+      const contactUnlocked =
+        role === 'admin' ||
+        access.status === 'picked_up' ||
+        access.status === 'delivered';
+
+      if (typeof ack === 'function') {
+        ack({
+          ok: true,
+          bookingId,
+          messages: history,
+          contactUnlocked,
+          status: access.status,
+        });
+      }
+    } catch (error) {
+      console.error('Trip chat join error:', error);
+      if (typeof ack === 'function') ack({ ok: false, message: 'Unable to join trip chat' });
+    }
+  });
+
+  socket.on('trip-chat-send', async (payload, ack) => {
+    try {
+      const bookingId = Number(payload?.bookingId);
+      const rawMessage = String(payload?.text || '').trim();
+
+      if (!Number.isInteger(bookingId) || bookingId <= 0 || !rawMessage) {
+        if (typeof ack === 'function') ack({ ok: false, message: 'Message cannot be empty' });
+        return;
+      }
+
+      const access = await getBookingAccessById(bookingId);
+      if (!access) {
+        if (typeof ack === 'function') ack({ ok: false, message: 'Booking not found' });
+        return;
+      }
+
+      const isAuthorized =
+        role === 'admin' ||
+        Number(access.customer_id) === Number(id) ||
+        Number(access.driver_id) === Number(id);
+
+      if (!isAuthorized) {
+        if (typeof ack === 'function') ack({ ok: false, message: 'Unauthorized to message on this trip' });
+        return;
+      }
+
+      if (access.status === 'cancelled' || access.status === 'delivered') {
+        if (typeof ack === 'function') {
+          ack({ ok: false, message: 'Trip chat is closed for completed or cancelled bookings' });
+        }
+        return;
+      }
+
+      // Redact off-platform phone numbers & UPI IDs before Pickup OTP is verified
+      const shouldGuardContact = role !== 'admin' && access.status !== 'picked_up';
+      const sanitized = shouldGuardContact
+        ? redactOffPlatformContact(rawMessage)
+        : { text: rawMessage.slice(0, 320), redacted: false };
+
+      const messageObj = {
+        id: `${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        bookingId,
+        senderId: id,
+        senderRole: role,
+        senderName: name || (role === 'driver' ? 'Driver' : role === 'admin' ? 'MiniLoad Support' : 'Customer'),
+        text: sanitized.text,
+        redacted: sanitized.redacted,
+        createdAt: new Date().toISOString(),
+      };
+
+      const existing = tripChatStore.get(bookingId) || [];
+      existing.push(messageObj);
+      if (existing.length > 30) {
+        existing.splice(0, existing.length - 30);
+      }
+      tripChatStore.set(bookingId, existing);
+      if (tripChatStore.size > 200) {
+        const oldestKey = tripChatStore.keys().next().value;
+        tripChatStore.delete(oldestKey);
+      }
+
+      socket.join(`trip-chat-${bookingId}`);
+      io.to(`trip-chat-${bookingId}`).emit('trip-chat-message', messageObj);
+
+      if (typeof ack === 'function') {
+        ack({ ok: true, message: messageObj, redacted: sanitized.redacted });
+      }
+    } catch (error) {
+      console.error('Trip chat send error:', error);
+      if (typeof ack === 'function') ack({ ok: false, message: 'Failed to send message' });
+    }
+  });
 
   // ------------------------------------------------
   // DRIVER LIVE LOCATION
@@ -250,20 +436,24 @@ io.on('connection', (socket) => {
         }
 
         // ------------------------------------------
-        // SEND LOCATION TO CUSTOMER
+        // SEND LOCATION TO CUSTOMER & ADMINS
         // ------------------------------------------
 
-        io
-          .to(`user-${booking.customer_id}`)
-          .emit(
-            'driver-location-updated',
-            {
-              bookingId: booking.id,
-              driverId: id,
-              latitude: lat,
-              longitude: lng,
-            }
-          );
+        const locationPayload = {
+          bookingId: booking.id,
+          driverId: id,
+          latitude: lat,
+          longitude: lng,
+        };
+
+        io.to(`user-${booking.customer_id}`).emit(
+          'driver-location-updated',
+          locationPayload
+        );
+        io.to('admins').emit(
+          'driver-location-updated',
+          locationPayload
+        );
 
         // ------------------------------------------
         // SERVER-AUTHORITATIVE PICKUP ARRIVAL CHECK (<= 300m, ONE-SHOT)
@@ -325,10 +515,117 @@ io.on('connection', (socket) => {
 });
 
 // --------------------------------------------------
-// MAKE IO AVAILABLE TO EXPRESS CONTROLLERS
+// SOCKET.IO /system TELEMETRY NAMESPACE (READ-ONLY + PING ACK)
+// --------------------------------------------------
+
+const systemNs = io.of('/system');
+const seenEventIds = new Set();
+
+const getSocketStats = () => {
+  const mainSockets = [...io.sockets.sockets.values()];
+  const sysSockets = [...systemNs.sockets.values()];
+  const all = [...mainSockets, ...sysSockets];
+  const transports = { websocket: 0, polling: 0 };
+
+  for (const s of all) {
+    const t = s.conn?.transport?.name;
+    if (t === 'websocket') transports.websocket += 1;
+    else transports.polling += 1;
+  }
+
+  const activeRooms = [];
+  for (const [roomName, members] of io.sockets.adapter.rooms.entries()) {
+    if (!io.sockets.sockets.has(roomName)) {
+      activeRooms.push({ namespace: '/', room: roomName, members: members.size });
+    }
+  }
+  for (const [roomName, members] of systemNs.adapter.rooms.entries()) {
+    if (!systemNs.sockets.has(roomName)) {
+      activeRooms.push({ namespace: '/system', room: roomName, members: members.size });
+    }
+  }
+
+  return {
+    mainNamespaceClients: mainSockets.length,
+    systemNamespaceClients: sysSockets.length,
+    totalClients: all.length,
+    transports,
+    activeRooms: activeRooms.slice(0, 15),
+  };
+};
+
+systemNs.on('connection', (socket) => {
+  socket.join('system-monitor');
+
+  socket.emit('system:init', {
+    socketId: socket.id,
+    transport: socket.conn?.transport?.name || 'polling',
+    stats: getSocketStats(),
+    serverTime: new Date().toISOString(),
+  });
+
+  socket.conn?.on('upgrade', (transport) => {
+    socket.emit('system:transport-upgraded', {
+      transport: transport.name,
+      at: new Date().toISOString(),
+    });
+  });
+
+  // Real-time round-trip latency ping with server acknowledgment
+  socket.on('system:ping', (payload, ack) => {
+    const response = {
+      serverTime: new Date().toISOString(),
+      clientSentAt: Number(payload?.sentAt) || Date.now(),
+      transport: socket.conn?.transport?.name || 'polling',
+      stats: getSocketStats(),
+    };
+    if (typeof ack === 'function') {
+      ack(response);
+    }
+  });
+
+  // Idempotent room broadcast probe (prevents duplicate delivery on reconnect retries)
+  socket.on('system:broadcast-probe', (payload, ack) => {
+    const eventId = String(payload?.eventId || '').slice(0, 64);
+    const label = String(payload?.label || 'Real-time dispatch sync').slice(0, 100);
+    if (!eventId) {
+      if (typeof ack === 'function') ack({ ok: false, reason: 'eventId required' });
+      return;
+    }
+
+    if (seenEventIds.has(eventId)) {
+      if (typeof ack === 'function') ack({ ok: true, deduplicated: true, eventId });
+      return;
+    }
+
+    seenEventIds.add(eventId);
+    if (seenEventIds.size > 500) {
+      const first = seenEventIds.values().next().value;
+      seenEventIds.delete(first);
+    }
+
+    const eventPayload = {
+      type: 'socket_broadcast',
+      eventId,
+      summary: label,
+      senderSocket: socket.id.slice(0, 8),
+      transport: socket.conn?.transport?.name || 'polling',
+      timestamp: new Date().toISOString(),
+    };
+
+    systemNs.to('system-monitor').emit('system:event', eventPayload);
+    if (typeof ack === 'function') {
+      ack({ ok: true, deduplicated: false, deliveredTo: systemNs.sockets.size, event: eventPayload });
+    }
+  });
+});
+
+// --------------------------------------------------
+// MAKE IO & SOCKET STATS AVAILABLE TO EXPRESS CONTROLLERS
 // --------------------------------------------------
 
 app.set('io', io);
+app.set('getSocketStats', getSocketStats);
 
 // --------------------------------------------------
 // START SERVER
@@ -339,51 +636,41 @@ const server = httpServer.listen(PORT, '0.0.0.0', () => {
   ensureSchemaMigrations();
 });
 
-
-
-
-// const server = httpServer.listen(
-//   PORT,
-//   () => {
-//     console.log(
-//       `🚀 Server running on http://localhost:${PORT}`
-//     );
-
-//     console.log(
-//       `🔌 Socket.IO ready`
-//     );
-//   }
-// );
-
 // --------------------------------------------------
-// GRACEFUL SHUTDOWN
+// GRACEFUL SHUTDOWN (KUBERNETES SIGTERM DRAINING)
 // --------------------------------------------------
+
+let shuttingDown = false;
 
 const shutdown = async () => {
-  console.log(
-    '\n🛑 Shutting down server...'
-  );
+  if (shuttingDown) return;
+  shuttingDown = true;
+
+  console.log('\n🛑 Shutting down server gracefully...');
+  app.set('isShuttingDown', true);
+
+  const forceTimer = setTimeout(() => {
+    process.exit(0);
+  }, 2000);
+  forceTimer.unref();
 
   try {
-    await pool.end();
-
+    io.close();
     server.close(() => {
-      console.log(
-        'Server process terminated.'
-      );
-
+      console.log('Server process terminated.');
       process.exit(0);
     });
+    if (typeof server.closeAllConnections === 'function') {
+      server.closeAllConnections();
+    }
+    await pool.end().catch(() => {});
   } catch (error) {
-    console.error(
-      'Shutdown error:',
-      error
-    );
-
+    console.error('Shutdown error:', error);
     process.exit(1);
   }
 };
 
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+
 

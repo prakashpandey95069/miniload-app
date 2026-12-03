@@ -12,6 +12,12 @@ import {
   getBookingByIdController,
   getBookingDriverProfile,
   markPaymentPaid,
+  createBookingShareLink,
+  revokeBookingShareLink,
+  getSharedBookingPublic,
+  triggerBookingSos,
+  getDriverAnalytics,
+  updateDriverShiftGoal,
 } from '../controllers/bookingController.js';
 
 import {
@@ -29,6 +35,20 @@ const otpStatusLimiter = createRateLimiter({
   keyPrefix: 'booking-otp-status',
   message: 'Too many OTP verification attempts. Please try again in a few minutes.',
 });
+
+const sosLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  keyPrefix: 'booking-sos',
+  message: 'Too many SOS requests. For immediate emergency, dial 112.',
+});
+
+// ==================================================
+// PUBLIC READ-ONLY SHARED TRIP TRACKING (NO PII)
+// IMPORTANT: MUST STAY ABOVE /:id
+// ==================================================
+
+router.get('/shared/:token', getSharedBookingPublic);
 
 // ==================================================
 // CUSTOMER
@@ -61,6 +81,28 @@ router.patch(
   cancelBooking
 );
 
+router.post(
+  '/:id/share',
+  authenticateUser,
+  authorizeRoles('customer'),
+  createBookingShareLink
+);
+
+router.delete(
+  '/:id/share',
+  authenticateUser,
+  authorizeRoles('customer'),
+  revokeBookingShareLink
+);
+
+router.post(
+  '/:id/sos',
+  sosLimiter,
+  authenticateUser,
+  authorizeRoles('customer', 'driver', 'admin'),
+  triggerBookingSos
+);
+
 // ==================================================
 // DRIVER
 // ==================================================
@@ -79,6 +121,20 @@ router.get(
   authorizeRoles('driver'),
   requireVerifiedDriver,
   getMyDriverBookings
+);
+
+router.get(
+  '/driver/analytics',
+  authenticateUser,
+  authorizeRoles('driver'),
+  getDriverAnalytics
+);
+
+router.put(
+  '/driver/analytics/goal',
+  authenticateUser,
+  authorizeRoles('driver'),
+  updateDriverShiftGoal
 );
 
 router.post(

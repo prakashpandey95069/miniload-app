@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#15140F" />
+  <rect x="28" y="28" width="456" height="456" rx="90" stroke="#FFC900" stroke-opacity="0.22" stroke-width="6" />
+  <!-- Speed lines -->
+  <rect x="74" y="182" width="44" height="16" rx="8" fill="#FFC900" fill-opacity="0.55" />
+  <rect x="58" y="220" width="60" height="16" rx="8" fill="#FFC900" fill-opacity="0.85" />
+  <rect x="82" y="258" width="36" height="16" rx="8" fill="#FFC900" fill-opacity="0.45" />
+  <!-- Cargo box -->
+  <rect x="132" y="144" width="184" height="156" rx="22" fill="#FFC900" />
+  <rect x="160" y="176" width="128" height="22" rx="11" fill="#15140F" fill-opacity="0.9" />
+  <rect x="160" y="214" width="90" height="18" rx="9" fill="#15140F" fill-opacity="0.6" />
+  <!-- Truck cabin -->
+  <path d="M328 190H390C406 190 419 199 426 213L446 252C449 258 450 264 450 271V292C450 301 443 308 434 308H328V190Z" fill="#FAFAF8" />
+  <!-- Cabin window -->
+  <path d="M348 210H388C396 210 403 215 407 222L420 248H348V210Z" fill="#15140F" />
+  <!-- Chassis bar -->
+  <rect x="128" y="294" width="322" height="24" rx="12" fill="#FAFAF8" />
+  <!-- Rear wheel -->
+  <circle cx="198" cy="336" r="44" fill="#15140F" stroke="#FFC900" stroke-width="16" />
+  <circle cx="198" cy="336" r="14" fill="#FAFAF8" />
+  <!-- Front wheel -->
+  <circle cx="386" cy="336" r="44" fill="#15140F" stroke="#FFC900" stroke-width="16" />
+  <circle cx="386" cy="336" r="14" fill="#FAFAF8" />
+</svg>

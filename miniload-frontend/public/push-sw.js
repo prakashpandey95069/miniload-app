@@ -20,8 +20,8 @@ self.addEventListener('push', (event) => {
     title: 'MiniLoad Ride Update',
     body: 'You have a new update on your MiniLoad delivery.',
     targetUrl: '/',
-    icon: '/favicon.svg',
-    badge: '/favicon.svg',
+    icon: '/pwa-192x192.png',
+    badge: '/pwa-192x192.png',
     tag: 'miniload-ride-update',
   };
 
@@ -44,8 +44,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(data.title, {
       body: data.body,
-      icon: data.icon || '/favicon.svg',
-      badge: data.badge || '/favicon.svg',
+      icon: data.icon || '/pwa-192x192.png',
+      badge: data.badge || '/pwa-192x192.png',
       tag: data.tag || 'miniload-ride-update',
       renotify: true,
       data: {

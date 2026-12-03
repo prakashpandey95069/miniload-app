@@ -40,11 +40,22 @@ const SPEED_COLORS = {
 };
 
 const toValidPoint = (lat, lng) => {
+  if (
+    lat === null ||
+    lat === undefined ||
+    lat === '' ||
+    lng === null ||
+    lng === undefined ||
+    lng === ''
+  ) {
+    return null;
+  }
   const nLat = Number(lat);
   const nLng = Number(lng);
   if (
     !Number.isFinite(nLat) ||
     !Number.isFinite(nLng) ||
+    (nLat === 0 && nLng === 0) ||
     nLat < -90 ||
     nLat > 90 ||
     nLng < -180 ||
@@ -524,7 +535,9 @@ export default function DriverRouteOptimizer({
   driverLocation = null,
   isPreview = false,
   onClosePreview = null,
+  viewerRole = 'driver',
 }) {
+  const isTrackingViewer = viewerRole === 'customer' || viewerRole === 'admin';
   const [mapsApiKey, setMapsApiKey] = useState('');
   const [configLoaded, setConfigLoaded] = useState(false);
 
@@ -564,21 +577,57 @@ export default function DriverRouteOptimizer({
   }, [trip?.id, trip?.status]);
 
   const pickup = useMemo(
-    () => toValidPoint(trip?.pickup_lat, trip?.pickup_lng),
-    [trip?.pickup_lat, trip?.pickup_lng]
+    () =>
+      toValidPoint(
+        trip?.pickup_lat ?? trip?.pickup_latitude,
+        trip?.pickup_lng ?? trip?.pickup_longitude
+      ),
+    [
+      trip?.pickup_lat,
+      trip?.pickup_latitude,
+      trip?.pickup_lng,
+      trip?.pickup_longitude,
+    ]
   );
 
   const drop = useMemo(
-    () => toValidPoint(trip?.drop_lat, trip?.drop_lng),
-    [trip?.drop_lat, trip?.drop_lng]
+    () =>
+      toValidPoint(
+        trip?.drop_lat ?? trip?.drop_latitude,
+        trip?.drop_lng ?? trip?.drop_longitude
+      ),
+    [
+      trip?.drop_lat,
+      trip?.drop_latitude,
+      trip?.drop_lng,
+      trip?.drop_longitude,
+    ]
   );
+
+  const stopPoints = useMemo(() => {
+    let raw = trip?.stops;
+    if (typeof raw === 'string' && raw.trim()) {
+      try {
+        raw = JSON.parse(raw);
+      } catch {
+        raw = [];
+      }
+    }
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .map((s) => {
+        const pt = toValidPoint(s?.lat, s?.lng);
+        return pt ? { ...pt, address: s?.address || '' } : null;
+      })
+      .filter(Boolean);
+  }, [trip?.stops]);
 
   const driverPoint = useMemo(
     () => toValidPoint(driverLocation?.lat, driverLocation?.lng),
     [driverLocation?.lat, driverLocation?.lng]
   );
 
-  // Determine origin, destination, and optional intermediate pickup stop
+  // Determine origin, destination, and optional intermediate pickup/multi-stop waypoints
   const routingSpec = useMemo(() => {
     const canCombineFullTrip =
       Boolean(driverPoint && pickup && drop) &&
@@ -589,7 +638,7 @@ export default function DriverRouteOptimizer({
         return {
           origin: driverPoint,
           destination: drop,
-          intermediates: [pickup],
+          intermediates: [pickup, ...stopPoints],
           phaseLabel: 'Full Trip Preview (You → Pickup → Drop)',
           canToggleFullTrip: true,
         };
@@ -597,7 +646,7 @@ export default function DriverRouteOptimizer({
       return {
         origin: pickup,
         destination: drop,
-        intermediates: [],
+        intermediates: stopPoints,
         phaseLabel: 'Cargo Corridor Preview (Pickup → Drop)',
         canToggleFullTrip: canCombineFullTrip,
       };
@@ -607,7 +656,7 @@ export default function DriverRouteOptimizer({
       return {
         origin: driverPoint || pickup,
         destination: drop,
-        intermediates: [],
+        intermediates: stopPoints,
         phaseLabel: driverPoint
           ? 'Optimal Delivery Route (Live GPS → Drop)'
           : 'Optimal Delivery Route (Pickup → Drop)',
@@ -620,8 +669,10 @@ export default function DriverRouteOptimizer({
       return {
         origin: driverPoint,
         destination: drop,
-        intermediates: [pickup],
-        phaseLabel: 'Full Trip Optimization (You → Pickup → Drop)',
+        intermediates: [pickup, ...stopPoints],
+        phaseLabel: isTrackingViewer
+          ? 'Full Trip Route (Driver → Pickup → Drop)'
+          : 'Full Trip Optimization (You → Pickup → Drop)',
         canToggleFullTrip: true,
       };
     }
@@ -639,11 +690,20 @@ export default function DriverRouteOptimizer({
     return {
       origin: pickup,
       destination: drop,
-      intermediates: [],
+      intermediates: stopPoints,
       phaseLabel: 'Optimal Cargo Route (Pickup → Drop)',
       canToggleFullTrip: false,
     };
-  }, [driverPoint, pickup, drop, isPreview, trip?.status, useFullTrip]);
+  }, [
+    driverPoint,
+    pickup,
+    drop,
+    stopPoints,
+    isPreview,
+    trip?.status,
+    useFullTrip,
+    isTrackingViewer,
+  ]);
 
   const handleRoutesComputed = useCallback((computedRoutes) => {
     setRoutes(computedRoutes);
@@ -747,8 +807,16 @@ export default function DriverRouteOptimizer({
             <h3 className="font-display font-bold text-base text-brand-black truncate">
               {isPreview
                 ? `Traffic Route Preview · #${trip.id}`
+                : isTrackingViewer
+                ? 'Live Route & Traffic Tracking'
                 : 'Smart Traffic Route Optimizer'}
             </h3>
+            {isTrackingViewer && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-success shrink-0">
+                <span className="w-2 h-2 rounded-full bg-success animate-pulse" />
+                LIVE
+              </span>
+            )}
           </div>
           <p className="text-xs text-muted mt-0.5">{routingSpec.phaseLabel}</p>
         </div>
@@ -764,7 +832,9 @@ export default function DriverRouteOptimizer({
             <RefreshCw
               className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`}
             />
-            <span className="whitespace-nowrap">Re-optimize</span>
+            <span className="whitespace-nowrap">
+              {isTrackingViewer ? 'Sync Route' : 'Re-optimize'}
+            </span>
           </button>
 
           {isPreview && onClosePreview && (
@@ -977,7 +1047,10 @@ export default function DriverRouteOptimizer({
               />
 
               {driverPoint && (
-                <AdvancedMarker position={driverPoint} title="Your Vehicle">
+                <AdvancedMarker
+                  position={driverPoint}
+                  title={isTrackingViewer ? 'Driver Live Location' : 'Your Vehicle'}
+                >
                   <Pin
                     background="#1FAA59"
                     borderColor="#FFFFFF"
@@ -1000,6 +1073,22 @@ export default function DriverRouteOptimizer({
                   />
                 </AdvancedMarker>
               )}
+
+              {stopPoints.map((stop, idx) => (
+                <AdvancedMarker
+                  key={`route-stop-${idx}`}
+                  position={{ lat: stop.lat, lng: stop.lng }}
+                  title={`Stop ${idx + 1}: ${stop.address || ''}`}
+                >
+                  <Pin
+                    background="#FFC900"
+                    borderColor="#15140F"
+                    glyphColor="#15140F"
+                    glyphText={String(idx + 1)}
+                    scale={0.9}
+                  />
+                </AdvancedMarker>
+              ))}
 
               {drop && (
                 <AdvancedMarker
@@ -1063,6 +1152,12 @@ export default function DriverRouteOptimizer({
           <span className="w-3 h-1.5 rounded-full bg-[#E4483F]" />
           Congested
         </span>
+        {driverPoint && (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#1FAA59] border border-white shadow-xs" />
+            Driver Live
+          </span>
+        )}
         <span className="inline-flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-full bg-brand-yellow border border-brand-black" />
           Pickup (P)

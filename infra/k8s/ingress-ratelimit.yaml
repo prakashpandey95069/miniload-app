@@ -1,0 +1,39 @@
+# ==============================================================================
+# MiniLoad — Kubernetes NGINX Ingress with Edge Rate Limiting & Sticky WS
+# Protects backend pods from DDoS, abusive bursts, and scraping at L7 edge
+# ==============================================================================
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: miniload-ingress
+  namespace: miniload-prod
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    # Edge Rate Limiting & Throttling
+    nginx.ingress.kubernetes.io/limit-rps: "20"
+    nginx.ingress.kubernetes.io/limit-rpm: "300"
+    nginx.ingress.kubernetes.io/limit-burst-multiplier: "3"
+    nginx.ingress.kubernetes.io/limit-connections: "40"
+    # Socket.IO Sticky Affinity + Long-Lived WebSocket Timeouts
+    nginx.ingress.kubernetes.io/affinity: "cookie"
+    nginx.ingress.kubernetes.io/session-cookie-name: "MINILOAD_ROUTE"
+    nginx.ingress.kubernetes.io/session-cookie-samesite: "Lax"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+spec:
+  tls:
+    - hosts:
+        - api.miniload.in
+      secretName: miniload-tls-cert
+  rules:
+    - host: api.miniload.in
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: miniload-api-svc
+                port:
+                  number: 80

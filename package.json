@@ -9,12 +9,16 @@
   "scripts": {
     "build:frontend": "npm run build --workspace=miniload-frontend",
     "build": "npm run build:frontend",
-    "dev": "npm run build:frontend && node miniload-backend/server.js",
+    "dev": "if [ ! -f miniload-frontend/dist/index.html ]; then npm run build:frontend; fi && node miniload-backend/server.js",
     "start": "node miniload-backend/server.js",
     "lint": "npm run lint --workspace=miniload-frontend"
   },
   "dependencies": {
     "@vis.gl/react-google-maps": "^1.10.2",
+    "graphql": "^17.1.0",
     "web-push": "^4.0.0"
+  },
+  "devDependencies": {
+    "vite-plugin-pwa": "^2.0.0"
   }
 }

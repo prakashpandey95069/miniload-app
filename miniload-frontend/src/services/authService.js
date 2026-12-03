@@ -54,22 +54,36 @@ export const loginUser = async ({ identifier, email, password, rememberMe = true
   return data;
 };
 
-export const restoreSession = async (legacyBearerToken = null) => {
+export const restoreSession = async (fallbackBearerToken = null) => {
   const headers = buildAuthHeaders();
-  if (legacyBearerToken && !headers.Authorization) {
-    headers.Authorization = `Bearer ${legacyBearerToken}`;
+  if (fallbackBearerToken && !headers.Authorization) {
+    headers.Authorization = `Bearer ${fallbackBearerToken}`;
   }
 
-  const res = await fetch(`${API_BASE_URL}/session`, {
-    method: 'GET',
-    credentials: 'include',
-    headers,
-  });
+  try {
+    const res = await fetch(`${API_BASE_URL}/session`, {
+      method: 'GET',
+      credentials: 'include',
+      cache: 'no-store',
+      headers,
+    });
 
-  if (!res.ok) {
-    return null;
+    if (res.status === 401 || res.status === 403) {
+      return { status: 'unauthorized' };
+    }
+
+    if (!res.ok) {
+      return { status: 'error' };
+    }
+
+    const data = await parseJsonSafe(res);
+    if (data?.user && data?.token) {
+      return { status: 'ok', user: data.user, token: data.token };
+    }
+    return { status: 'unauthorized' };
+  } catch {
+    return { status: 'error' };
   }
-  return parseJsonSafe(res);
 };
 
 export const logoutSession = async () => {

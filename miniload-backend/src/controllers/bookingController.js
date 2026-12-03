@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import {
   calculateDistanceKm,
+  calculateMultiStopDistanceKm,
   getVehicleOptionsWithFare,
 } from '../utils/vehicleMatching.js';
 import {
@@ -14,10 +15,18 @@ import {
   cancelBookingByAdmin,
   getBookingsByDriver,
   getBookingById,
+  getBookingByIdAny,
   getBookingAccessById,
   getDriverCompletedTripsCount,
   getNearestVerifiedDrivers,
   markBookingPaymentPaid,
+  setBookingShareToken,
+  clearBookingShareToken,
+  getBookingByShareToken,
+  createSosAlert,
+  getAdminUserIds,
+  getDriverShiftGoal,
+  upsertDriverShiftGoal,
 } from '../models/bookingModel.js';
 import { findUserById } from '../models/userModel.js';
 import { getDriverKycByDriverId } from '../models/kycModel.js';
@@ -75,6 +84,21 @@ const sanitizeBookingForDriver = (booking) => {
   };
 };
 
+// Anti-bypass contact protection: mask raw phone numbers until Pickup OTP is verified
+const maskPhoneNumber = (phone) => {
+  if (!phone) return null;
+  const digits = String(phone).replace(/\D/g, '');
+  if (digits.length < 4) return 'Protected contact';
+  return `••••••${digits.slice(-2)}`;
+};
+
+const isDirectContactUnlocked = (bookingStatus, viewerRole) =>
+  viewerRole === 'admin' ||
+  bookingStatus === 'picked_up' ||
+  bookingStatus === 'delivered';
+
+const POST_ACCEPT_LATE_CANCEL_FEE = 50;
+
 const areValidCoordinates = (lat1, lng1, lat2, lng2) => {
   return (
     Number.isFinite(lat1) &&
@@ -92,6 +116,89 @@ const areValidCoordinates = (lat1, lng1, lat2, lng2) => {
   );
 };
 
+const MAX_INTERMEDIATE_STOPS = 3;
+const DRIVER_COMMISSION_RATE = 0.8;
+
+const isValidCoordinatePair = (lat, lng) =>
+  Number.isFinite(lat) &&
+  Number.isFinite(lng) &&
+  lat >= -90 &&
+  lat <= 90 &&
+  lng >= -180 &&
+  lng <= 180;
+
+const normalizeStops = (rawStops) => {
+  if (rawStops === undefined || rawStops === null || rawStops === '') {
+    return { stops: [] };
+  }
+  if (!Array.isArray(rawStops)) {
+    return { error: 'stops must be an array of intermediate locations.' };
+  }
+  if (rawStops.length > MAX_INTERMEDIATE_STOPS) {
+    return {
+      error: `You can add up to ${MAX_INTERMEDIATE_STOPS} intermediate stops per booking.`,
+    };
+  }
+
+  const normalized = [];
+  for (let i = 0; i < rawStops.length; i += 1) {
+    const item = rawStops[i];
+    const address = String(item?.address || '').trim().slice(0, 300);
+    const lat = Number(item?.lat ?? item?.latitude);
+    const lng = Number(item?.lng ?? item?.longitude);
+    const note = item?.note ? String(item.note).trim().slice(0, 120) : '';
+
+    if (!address) {
+      return { error: `Stop #${i + 1} is missing an address.` };
+    }
+    if (!isValidCoordinatePair(lat, lng)) {
+      return { error: `Stop #${i + 1} requires valid coordinates.` };
+    }
+
+    normalized.push({
+      address,
+      lat: Number(lat.toFixed(6)),
+      lng: Number(lng.toFixed(6)),
+      note,
+    });
+  }
+
+  return { stops: normalized };
+};
+
+const parseScheduledAt = (rawScheduledAt) => {
+  if (rawScheduledAt === undefined || rawScheduledAt === null || rawScheduledAt === '') {
+    return { scheduledAt: null };
+  }
+  const dt = new Date(rawScheduledAt);
+  if (Number.isNaN(dt.getTime())) {
+    return { error: 'Invalid scheduled pickup date/time.' };
+  }
+  const nowMs = Date.now();
+  const minMs = nowMs + 15 * 60 * 1000;
+  const maxMs = nowMs + 7 * 24 * 60 * 60 * 1000 + 5 * 60 * 1000;
+  if (dt.getTime() < minMs) {
+    return { error: 'Scheduled pickup must be at least 20 minutes from now.' };
+  }
+  if (dt.getTime() > maxMs) {
+    return { error: 'Scheduled pickup can be booked up to 7 days in advance.' };
+  }
+  return { scheduledAt: dt.toISOString() };
+};
+
+const parseBookingStops = (raw) => {
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+};
+
 export const estimateFare = (req, res) => {
   const {
     approxWeight,
@@ -100,6 +207,7 @@ export const estimateFare = (req, res) => {
     pickupLng,
     dropLat,
     dropLng,
+    stops: rawStops,
   } = req.body || {};
 
   if (approxWeight === undefined || approxWeight === null) {
@@ -109,6 +217,11 @@ export const estimateFare = (req, res) => {
   const weight = Number(approxWeight);
   if (!Number.isFinite(weight) || weight <= 0) {
     return res.status(400).json({ message: 'approxWeight must be a positive number' });
+  }
+
+  const { stops, error: stopsError } = normalizeStops(rawStops);
+  if (stopsError) {
+    return res.status(400).json({ message: stopsError });
   }
 
   let distanceKm = null;
@@ -128,13 +241,23 @@ export const estimateFare = (req, res) => {
       return res.status(400).json({ message: 'Invalid pickup or drop coordinates' });
     }
 
-    distanceKm = calculateDistanceKm(pLat, pLng, dLat, dLng);
+    if (stops.length > 0) {
+      const routePoints = [
+        { lat: pLat, lng: pLng },
+        ...stops.map((s) => ({ lat: s.lat, lng: s.lng })),
+        { lat: dLat, lng: dLng },
+      ];
+      distanceKm = calculateMultiStopDistanceKm(routePoints);
+    } else {
+      distanceKm = calculateDistanceKm(pLat, pLng, dLat, dLng);
+    }
   }
 
   const vehicleOptions = getVehicleOptionsWithFare(
     weight,
     Boolean(isFragile),
-    distanceKm
+    distanceKm,
+    stops.length
   );
 
   res.status(200).json({
@@ -142,6 +265,7 @@ export const estimateFare = (req, res) => {
       ? 'Vehicle options fetched successfully'
       : 'No suitable vehicle found',
     distanceKm: vehicleOptions[0]?.distanceKm ?? distanceKm,
+    stopCount: stops.length,
     vehicles: vehicleOptions,
   });
 };
@@ -162,6 +286,8 @@ export const createNewBooking = async (req, res) => {
     isFragile,
     vehicleType,
     applyReferralCredit,
+    scheduledAt: rawScheduledAt,
+    stops: rawStops,
   } = req.body || {};
 
   const customerId = req.user.id;
@@ -234,20 +360,42 @@ export const createNewBooking = async (req, res) => {
   }
 
   // --------------------------------------------------
+  // MULTI-STOP & SCHEDULED PICKUP VALIDATION
+  // --------------------------------------------------
+
+  const { stops, error: stopsError } = normalizeStops(rawStops);
+  if (stopsError) {
+    return res.status(400).json({ message: stopsError });
+  }
+
+  const { scheduledAt, error: scheduleError } = parseScheduledAt(rawScheduledAt);
+  if (scheduleError) {
+    return res.status(400).json({ message: scheduleError });
+  }
+
+  // --------------------------------------------------
   // DISTANCE + VEHICLE VALIDATION (SERVER-SIDE FARE)
   // --------------------------------------------------
 
-  const distanceKm = calculateDistanceKm(
-    pickupLatitude,
-    pickupLongitude,
-    dropLatitude,
-    dropLongitude
-  );
+  const distanceKm =
+    stops.length > 0
+      ? calculateMultiStopDistanceKm([
+          { lat: pickupLatitude, lng: pickupLongitude },
+          ...stops.map((s) => ({ lat: s.lat, lng: s.lng })),
+          { lat: dropLatitude, lng: dropLongitude },
+        ])
+      : calculateDistanceKm(
+          pickupLatitude,
+          pickupLongitude,
+          dropLatitude,
+          dropLongitude
+        );
 
   const validOptions = getVehicleOptionsWithFare(
     weight,
     fragile,
-    distanceKm
+    distanceKm,
+    stops.length
   );
 
   const selectedVehicle =
@@ -316,6 +464,8 @@ export const createNewBooking = async (req, res) => {
       pickupOtp: generateHandoverOtp(),
       deliveryOtp: generateHandoverOtp(),
       referralDiscount: referralDiscountApplied,
+      scheduledAt,
+      stops,
     });
 
     // ------------------------------------------------
@@ -420,13 +570,22 @@ export const getMyBookings = async (req, res) => {
 
 export const getBookingByIdController = async (req, res) => {
   const bookingId = req.params.id;
-  const customerId = req.user.id;
+  const requesterId = req.user.id;
+  const requesterRole = req.user.role;
 
   try {
-    const booking = await getBookingById(
-      bookingId,
-      customerId
-    );
+    let booking = null;
+
+    if (requesterRole === 'admin') {
+      booking = await getBookingByIdAny(bookingId);
+    } else if (requesterRole === 'driver') {
+      booking = await getBookingForDriverAction(bookingId, requesterId);
+      if (booking) {
+        booking = sanitizeBookingForDriver(booking);
+      }
+    } else {
+      booking = await getBookingById(bookingId, requesterId);
+    }
 
     if (!booking) {
       return res.status(404).json({
@@ -434,22 +593,39 @@ export const getBookingByIdController = async (req, res) => {
       });
     }
 
-    let driver = null;
+    const [driver, customer] = await Promise.all([
+      booking.driver_id ? findUserById(booking.driver_id).catch(() => null) : null,
+      requesterRole === 'admin' && booking.customer_id
+        ? findUserById(booking.customer_id).catch(() => null)
+        : null,
+    ]);
 
-    if (booking.driver_id) {
-      driver = await findUserById(booking.driver_id);
-    }
+    const contactUnlocked = isDirectContactUnlocked(booking.status, requesterRole);
 
     res.status(200).json({
       booking: {
         ...booking,
-
         driver: driver
           ? {
+              id: driver.id,
               name: driver.name,
-              phone: driver.phone,
+              phone: contactUnlocked ? driver.phone : null,
+              masked_phone: maskPhoneNumber(driver.phone),
+              contact_unlocked: contactUnlocked,
+              latitude: driver.latitude ?? null,
+              longitude: driver.longitude ?? null,
             }
           : null,
+        ...(customer
+          ? {
+              customer: {
+                id: customer.id,
+                name: customer.name,
+                phone: customer.phone || null,
+                email: customer.email || null,
+              },
+            }
+          : {}),
       },
     });
   } catch (error) {
@@ -514,6 +690,11 @@ export const getBookingDriverProfile = async (req, res) => {
       image: '/images/vehicle-tata-ace.jpg',
     };
 
+    const contactUnlocked = isDirectContactUnlocked(
+      bookingAccess.status,
+      req.user.role
+    );
+
     return res.status(200).json({
       booking: {
         id: bookingAccess.id,
@@ -523,7 +704,9 @@ export const getBookingDriverProfile = async (req, res) => {
       driver: {
         id: driverUser.id,
         name: driverUser.name,
-        phone: driverUser.phone || null,
+        phone: contactUnlocked ? (driverUser.phone || null) : null,
+        maskedPhone: maskPhoneNumber(driverUser.phone),
+        contactUnlocked,
         isVerified: Boolean(driverUser.is_verified),
         verificationStatus: driverUser.verification_status || (driverUser.is_verified ? 'approved' : 'pending'),
         memberSince: driverUser.created_at || null,
@@ -578,6 +761,10 @@ export const acceptBooking = async (req, res) => {
 
     const driver = await findUserById(driverId);
 
+    const customer = booking.customer_id
+      ? await findUserById(booking.customer_id).catch(() => null)
+      : null;
+
     const io = req.app.get('io');
 
     if (io) {
@@ -586,21 +773,40 @@ export const acceptBooking = async (req, res) => {
         bookingId: booking.id,
       });
 
-      // Customer ko immediately batao (customer receives pickup_otp)
+      // Customer ko immediately batao (phone masked until Pickup OTP verified)
       io.to(`user-${booking.customer_id}`).emit(
         'booking-accepted',
         {
           ...booking,
           driver: driver
             ? {
+                id: driver.id,
                 name: driver.name,
-                phone: driver.phone,
-                latitude: driver.latitude,
-                longitude: driver.longitude,
+                phone: null,
+                masked_phone: maskPhoneNumber(driver.phone),
+                contact_unlocked: false,
+                latitude: driver.latitude ?? null,
+                longitude: driver.longitude ?? null,
               }
             : null,
         }
       );
+
+      // Admin live monitor ko bhi turant sync karo
+      io.to('admins').emit('booking-accepted', {
+        ...booking,
+        driver: driver
+          ? {
+              id: driver.id,
+              name: driver.name,
+              phone: driver.phone,
+              masked_phone: maskPhoneNumber(driver.phone),
+              contact_unlocked: true,
+              latitude: driver.latitude ?? null,
+              longitude: driver.longitude ?? null,
+            }
+          : null,
+      });
     }
 
     void dispatchNotification({
@@ -617,8 +823,13 @@ export const acceptBooking = async (req, res) => {
       message: 'Booking accepted successfully',
       booking: {
         ...sanitizeBookingForDriver(booking),
+        customer_name: customer?.name || 'Customer',
+        customer_phone: null,
+        customer_masked_phone: maskPhoneNumber(customer?.phone),
+        contact_unlocked: false,
         driver: driver
           ? {
+              id: driver.id,
               name: driver.name,
               phone: driver.phone,
               latitude: driver.latitude,
@@ -703,9 +914,31 @@ export const updateStatus = async (req, res) => {
       });
     }
 
+    const [driverUser, customerUser] = await Promise.all([
+      findUserById(driverId).catch(() => null),
+      booking.customer_id ? findUserById(booking.customer_id).catch(() => null) : null,
+    ]);
+
+    const unlockedDriverPayload = driverUser
+      ? {
+          id: driverUser.id,
+          name: driverUser.name,
+          phone: driverUser.phone || null,
+          masked_phone: maskPhoneNumber(driverUser.phone),
+          contact_unlocked: true,
+          latitude: driverUser.latitude ?? null,
+          longitude: driverUser.longitude ?? null,
+        }
+      : null;
+
     const io = req.app.get('io');
     if (io) {
-      io.to(`user-${booking.customer_id}`).emit('booking-status-updated', booking);
+      const statusPayload = {
+        ...booking,
+        ...(unlockedDriverPayload ? { driver: unlockedDriverPayload } : {}),
+      };
+      io.to(`user-${booking.customer_id}`).emit('booking-status-updated', statusPayload);
+      io.to('admins').emit('booking-status-updated', statusPayload);
     }
 
     if (status === 'picked_up') {
@@ -715,7 +948,7 @@ export const updateStatus = async (req, res) => {
         bookingId: booking.id,
         eventType: 'goods_picked_up',
         title: `Goods picked up — Booking #${booking.id}`,
-        body: `Your cargo is loaded and on the way to ${booking.drop_address}.`,
+        body: `Your cargo is loaded and on the way to ${booking.drop_address}. Direct driver calling is now unlocked.`,
         targetUrl: `/tracking/${booking.id}`,
       });
     } else if (status === 'delivered') {
@@ -732,7 +965,17 @@ export const updateStatus = async (req, res) => {
 
     res.status(200).json({
       message: 'Status updated',
-      booking: sanitizeBookingForDriver(booking),
+      booking: {
+        ...sanitizeBookingForDriver(booking),
+        customer_name: customerUser?.name || 'Customer',
+        customer_phone:
+          booking.status === 'picked_up' || booking.status === 'delivered'
+            ? customerUser?.phone || null
+            : null,
+        customer_masked_phone: maskPhoneNumber(customerUser?.phone),
+        contact_unlocked:
+          booking.status === 'picked_up' || booking.status === 'delivered',
+      },
     });
   } catch (error) {
     console.error('Update Status Error:', error);
@@ -744,6 +987,14 @@ export const cancelBooking = async (req, res) => {
   const bookingId = req.params.id;
 
   try {
+    const preCancelMeta = await getBookingAccessById(bookingId).catch(() => null);
+    const wasAcceptedByDriver = Boolean(
+      preCancelMeta &&
+        preCancelMeta.status === 'accepted' &&
+        preCancelMeta.driver_id &&
+        req.user.role !== 'admin'
+    );
+
     const booking =
       req.user.role === 'admin'
         ? await cancelBookingByAdmin(bookingId)
@@ -761,6 +1012,8 @@ export const cancelBooking = async (req, res) => {
       await refundUserReferralCredits(booking.customer_id, refundedCredit).catch(() => {});
     }
 
+    const lateCancelFee = wasAcceptedByDriver ? POST_ACCEPT_LATE_CANCEL_FEE : 0;
+
     const io = req.app.get('io');
     if (io) {
       io.to('drivers').emit('booking-taken', {
@@ -775,6 +1028,7 @@ export const cancelBooking = async (req, res) => {
       }
 
       io.to(`user-${booking.customer_id}`).emit('booking-status-updated', booking);
+      io.to('admins').emit('booking-status-updated', booking);
     }
 
     if (booking.driver_id) {
@@ -789,6 +1043,21 @@ export const cancelBooking = async (req, res) => {
       });
     }
 
+    if (wasAcceptedByDriver) {
+      const adminIds = await getAdminUserIds().catch(() => []);
+      for (const adminId of adminIds) {
+        void dispatchNotification({
+          io,
+          userId: adminId,
+          bookingId: booking.id,
+          eventType: 'post_accept_cancellation',
+          title: `Post-accept cancel alert — Booking #${booking.id}`,
+          body: `Customer cancelled after driver #${booking.driver_id} accepted. Late-cancel fee (₹${lateCancelFee}) & anti-bypass audit flagged.`,
+          targetUrl: `/tracking/${booking.id}`,
+        });
+      }
+    }
+
     void dispatchNotification({
       io,
       userId: booking.customer_id,
@@ -798,12 +1067,18 @@ export const cancelBooking = async (req, res) => {
       body:
         req.user.role === 'admin'
           ? `Booking #${booking.id} was cancelled by MiniLoad support.`
+          : wasAcceptedByDriver
+          ? `Booking #${booking.id} cancelled after driver assignment. ₹${lateCancelFee} late-cancellation fee applies on next trip.`
           : `Your booking #${booking.id} has been cancelled.`,
       targetUrl: '/dashboard/user',
     });
 
     return res.status(200).json({
-      message: 'Booking cancelled successfully',
+      message: wasAcceptedByDriver
+        ? `Booking cancelled. A ₹${lateCancelFee} post-acceptance cancellation fee applies to compensate your assigned driver.`
+        : 'Booking cancelled successfully',
+      lateCancelFee,
+      bypassRiskFlag: wasAcceptedByDriver,
       booking,
     });
   } catch (error) {
@@ -817,8 +1092,33 @@ export const cancelBooking = async (req, res) => {
 export const getMyDriverBookings = async (req, res) => {
   try {
     const bookings = await getBookingsByDriver(req.user.id);
+
+    const enrichedBookings = await Promise.all(
+      bookings.map(async (b) => {
+        const safe = sanitizeBookingForDriver(b);
+        if (b.status === 'accepted' || b.status === 'picked_up') {
+          const customer = b.customer_id
+            ? await findUserById(b.customer_id).catch(() => null)
+            : null;
+          const unlocked = b.status === 'picked_up';
+          return {
+            ...safe,
+            customer_name: customer?.name || 'Customer',
+            customer_phone: unlocked ? customer?.phone || null : null,
+            customer_masked_phone: maskPhoneNumber(customer?.phone),
+            contact_unlocked: unlocked,
+          };
+        }
+        return {
+          ...safe,
+          customer_phone: null,
+          contact_unlocked: false,
+        };
+      })
+    );
+
     res.status(200).json({
-      bookings: bookings.map(sanitizeBookingForDriver),
+      bookings: enrichedBookings,
     });
   } catch (error) {
     console.error('Get Driver Bookings Error:', error);
@@ -886,23 +1186,14 @@ export const markPaymentPaid = async (
       req.app.get('io');
 
     if (io) {
-      io.to(
-        `user-${booking.customer_id}`
-      ).emit(
-        'payment-completed',
-        {
-          bookingId: booking.id,
-
-          paymentStatus:
-            booking.payment_status,
-
-          paymentMethod:
-            booking.payment_method,
-
-          paidAt:
-            booking.paid_at,
-        }
-      );
+      const paymentPayload = {
+        bookingId: booking.id,
+        paymentStatus: booking.payment_status,
+        paymentMethod: booking.payment_method,
+        paidAt: booking.paid_at,
+      };
+      io.to(`user-${booking.customer_id}`).emit('payment-completed', paymentPayload);
+      io.to('admins').emit('payment-completed', paymentPayload);
     }
 
     void dispatchNotification({
@@ -933,5 +1224,412 @@ export const markPaymentPaid = async (
       message:
         'Server error processing payment.',
     });
+  }
+};
+
+// --------------------------------------------------
+// LIVE TRIP SHARE LINK (CREATE / REVOKE / PUBLIC READ)
+// --------------------------------------------------
+
+export const createBookingShareLink = async (req, res) => {
+  const bookingId = Number(req.params.id);
+  const customerId = req.user.id;
+  const regenerate = Boolean(req.body?.regenerate);
+
+  if (!Number.isInteger(bookingId) || bookingId <= 0) {
+    return res.status(400).json({ message: 'Invalid booking ID.' });
+  }
+
+  try {
+    const existing = await getBookingById(bookingId, customerId);
+    if (!existing) {
+      return res.status(404).json({ message: 'Booking not found.' });
+    }
+
+    const token =
+      existing.share_token && !regenerate
+        ? existing.share_token
+        : crypto.randomBytes(24).toString('hex');
+
+    const updated =
+      existing.share_token && !regenerate
+        ? existing
+        : await setBookingShareToken(bookingId, customerId, token);
+
+    if (!updated) {
+      return res.status(404).json({ message: 'Booking not found.' });
+    }
+
+    return res.status(200).json({
+      message: 'Live tracking share link is active.',
+      shareToken: updated.share_token,
+      sharePath: `/track/shared/${updated.share_token}`,
+    });
+  } catch (error) {
+    console.error('Create Share Link Error:', error);
+    return res.status(500).json({ message: 'Failed to create share link.' });
+  }
+};
+
+export const revokeBookingShareLink = async (req, res) => {
+  const bookingId = Number(req.params.id);
+  const customerId = req.user.id;
+
+  if (!Number.isInteger(bookingId) || bookingId <= 0) {
+    return res.status(400).json({ message: 'Invalid booking ID.' });
+  }
+
+  try {
+    const updated = await clearBookingShareToken(bookingId, customerId);
+    if (!updated) {
+      return res.status(404).json({ message: 'Booking not found.' });
+    }
+
+    return res.status(200).json({
+      message: 'Live tracking share link revoked.',
+    });
+  } catch (error) {
+    console.error('Revoke Share Link Error:', error);
+    return res.status(500).json({ message: 'Failed to revoke share link.' });
+  }
+};
+
+export const getSharedBookingPublic = async (req, res) => {
+  const token = String(req.params.token || '').trim();
+  if (!/^[a-f0-9]{32,64}$/i.test(token)) {
+    return res.status(404).json({ message: 'Shared tracking link not found or expired.' });
+  }
+
+  try {
+    const booking = await getBookingByShareToken(token);
+    if (!booking) {
+      return res.status(404).json({ message: 'Shared tracking link not found or revoked.' });
+    }
+
+    let driverPublic = null;
+    if (booking.driver_id) {
+      const [driverUser, kycInfo] = await Promise.all([
+        findUserById(booking.driver_id).catch(() => null),
+        getDriverKycByDriverId(booking.driver_id).catch(() => null),
+      ]);
+
+      if (driverUser) {
+        const firstName = String(driverUser.name || 'Driver').trim().split(/\s+/)[0];
+        const vType = kycInfo?.vehicle_type || booking.vehicle_type || 'tata_ace';
+        const vMeta = VEHICLE_METADATA[vType] || {
+          label: String(vType).replace(/_/g, ' '),
+        };
+        driverPublic = {
+          firstName,
+          isVerified: Boolean(driverUser.is_verified),
+          latitude: driverUser.latitude !== null && driverUser.latitude !== undefined ? Number(driverUser.latitude) : null,
+          longitude: driverUser.longitude !== null && driverUser.longitude !== undefined ? Number(driverUser.longitude) : null,
+          locationUpdatedAt: driverUser.location_updated_at || null,
+          vehicleNumber: kycInfo?.vehicle_number || null,
+          vehicleLabel: vMeta.label,
+        };
+      }
+    }
+
+    const vMeta = VEHICLE_METADATA[booking.vehicle_type] || {
+      label: String(booking.vehicle_type || 'Mini Truck').replace(/_/g, ' '),
+    };
+
+    // Strict PII-free payload: zero customer email, phone, OTPs, or fare internals
+    return res.status(200).json({
+      trip: {
+        id: booking.id,
+        status: booking.status,
+        pickupAddress: booking.pickup_address,
+        dropAddress: booking.drop_address,
+        pickupLat: Number(booking.pickup_lat),
+        pickupLng: Number(booking.pickup_lng),
+        dropLat: Number(booking.drop_lat),
+        dropLng: Number(booking.drop_lng),
+        stops: parseBookingStops(booking.stops),
+        scheduledAt: booking.scheduled_at || null,
+        vehicleType: booking.vehicle_type,
+        vehicleLabel: vMeta.label,
+        goodsCategory: booking.goods_category,
+        sosActive: Boolean(booking.sos_active),
+        createdAt: booking.created_at,
+        driver: driverPublic,
+      },
+    });
+  } catch (error) {
+    console.error('Get Shared Booking Error:', error);
+    return res.status(500).json({ message: 'Failed to load shared trip status.' });
+  }
+};
+
+// --------------------------------------------------
+// SOS EMERGENCY SAFETY ALERT
+// --------------------------------------------------
+
+export const triggerBookingSos = async (req, res) => {
+  const bookingId = Number(req.params.id);
+  if (!Number.isInteger(bookingId) || bookingId <= 0) {
+    return res.status(400).json({ message: 'Invalid booking ID.' });
+  }
+
+  try {
+    const access = await getBookingAccessById(bookingId);
+    if (!access) {
+      return res.status(404).json({ message: 'Booking not found.' });
+    }
+
+    const isCustomerOwner = Number(access.customer_id) === Number(req.user.id);
+    const isAssignedDriver =
+      access.driver_id !== null && Number(access.driver_id) === Number(req.user.id);
+    const isAdmin = req.user.role === 'admin';
+
+    if (!isCustomerOwner && !isAssignedDriver && !isAdmin) {
+      return res.status(403).json({
+        message: 'You are not authorized to trigger SOS on this booking.',
+      });
+    }
+
+    const rawLat = req.body?.latitude;
+    const rawLng = req.body?.longitude;
+    const lat =
+      rawLat !== undefined && rawLat !== null && rawLat !== ''
+        ? Number(rawLat)
+        : null;
+    const lng =
+      rawLng !== undefined && rawLng !== null && rawLng !== ''
+        ? Number(rawLng)
+        : null;
+
+    const validLat = lat !== null && Number.isFinite(lat) && lat >= -90 && lat <= 90 ? lat : null;
+    const validLng = lng !== null && Number.isFinite(lng) && lng >= -180 && lng <= 180 ? lng : null;
+    const note = req.body?.note ? String(req.body.note).trim().slice(0, 300) : 'Emergency assistance requested during active trip';
+
+    const alert = await createSosAlert({
+      bookingId,
+      triggeredByUserId: req.user.id,
+      triggeredByRole: req.user.role,
+      latitude: validLat,
+      longitude: validLng,
+      note,
+    });
+
+    const io = req.app.get('io');
+    const adminIds = await getAdminUserIds().catch(() => []);
+    const coordsText =
+      validLat !== null && validLng !== null
+        ? ` at (${validLat.toFixed(4)}, ${validLng.toFixed(4)})`
+        : '';
+
+    for (const adminId of adminIds) {
+      if (io) {
+        io.to(`user-${adminId}`).emit('sos-alert', {
+          bookingId,
+          alert,
+          triggeredByRole: req.user.role,
+        });
+      }
+      void dispatchNotification({
+        io,
+        userId: adminId,
+        bookingId,
+        eventType: 'sos_emergency',
+        title: `URGENT SOS — Booking #${bookingId}`,
+        body: `${req.user.role === 'driver' ? 'Driver' : 'Customer'} triggered SOS${coordsText}. ${note}`,
+        targetUrl: '/dashboard/admin',
+      });
+    }
+
+    // Notify counterpart on the trip as well
+    const counterpartUserId = isCustomerOwner
+      ? access.driver_id
+      : isAssignedDriver
+        ? access.customer_id
+        : null;
+
+    if (counterpartUserId) {
+      void dispatchNotification({
+        io,
+        userId: counterpartUserId,
+        bookingId,
+        eventType: 'sos_emergency',
+        title: `Safety SOS triggered on Booking #${bookingId}`,
+        body: 'MiniLoad safety team has been alerted. Please stay safe and contact support if needed.',
+        targetUrl: isCustomerOwner ? '/dashboard/driver' : `/tracking/${bookingId}`,
+      });
+    }
+
+    return res.status(201).json({
+      message: 'SOS alert dispatched to MiniLoad safety team.',
+      alert,
+    });
+  } catch (error) {
+    console.error('Trigger SOS Error:', error);
+    return res.status(500).json({ message: 'Failed to trigger SOS alert.' });
+  }
+};
+
+// --------------------------------------------------
+// DRIVER EARNINGS ANALYTICS & DAILY SHIFT GOALS
+// --------------------------------------------------
+
+export const getDriverAnalytics = async (req, res) => {
+  const driverId = req.user.id;
+  const requestedDays = Number(req.query.days);
+  const days = requestedDays === 30 ? 30 : 7;
+
+  try {
+    const [allDriverBookings, storedGoal] = await Promise.all([
+      getBookingsByDriver(driverId),
+      getDriverShiftGoal(driverId).catch(() => null),
+    ]);
+
+    const goal = {
+      dailyTargetInr: Number(storedGoal?.daily_target_inr) || 1500,
+      dailyTripsTarget: Number(storedGoal?.daily_trips_target) || 5,
+    };
+
+    const deliveredBookings = allDriverBookings.filter(
+      (b) => b.status === 'delivered'
+    );
+
+    // Build continuous date buckets (YYYY-MM-DD in local server date / UTC day)
+    const today = new Date();
+    const toDateKey = (dateObj) => {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    };
+
+    const todayKey = toDateKey(today);
+    const buckets = new Map();
+    const orderedKeys = [];
+
+    for (let offset = days - 1; offset >= 0; offset -= 1) {
+      const d = new Date(today);
+      d.setDate(today.getDate() - offset);
+      const key = toDateKey(d);
+      orderedKeys.push(key);
+      buckets.set(key, {
+        date: key,
+        label: d.toLocaleDateString('en-IN', {
+          day: 'numeric',
+          month: 'short',
+        }),
+        shortDay: d.toLocaleDateString('en-IN', { weekday: 'short' }),
+        earnings: 0,
+        grossFare: 0,
+        trips: 0,
+      });
+    }
+
+    let todayEarnings = 0;
+    let todayTrips = 0;
+
+    for (const b of deliveredBookings) {
+      const refTime = b.paid_at || b.created_at;
+      const dt = refTime ? new Date(refTime) : null;
+      if (!dt || Number.isNaN(dt.getTime())) continue;
+
+      const key = toDateKey(dt);
+      const gross = Number(b.estimated_fare) || 0;
+      const driverShare = Math.round(gross * DRIVER_COMMISSION_RATE);
+
+      if (key === todayKey) {
+        todayEarnings += driverShare;
+        todayTrips += 1;
+      }
+
+      if (buckets.has(key)) {
+        const entry = buckets.get(key);
+        entry.earnings += driverShare;
+        entry.grossFare += gross;
+        entry.trips += 1;
+      }
+    }
+
+    const series = orderedKeys.map((k) => buckets.get(k));
+    const periodEarnings = series.reduce((sum, item) => sum + item.earnings, 0);
+    const periodGrossFare = series.reduce((sum, item) => sum + item.grossFare, 0);
+    const periodTrips = series.reduce((sum, item) => sum + item.trips, 0);
+    const avgPerTrip = periodTrips > 0 ? Math.round(periodEarnings / periodTrips) : 0;
+    const bestDay = series.reduce(
+      (best, item) => (item.earnings > best.earnings ? item : best),
+      { label: '—', earnings: 0, trips: 0 }
+    );
+
+    const goalProgressPct = Math.min(
+      100,
+      Math.round((todayEarnings / Math.max(1, goal.dailyTargetInr)) * 100)
+    );
+
+    return res.status(200).json({
+      days,
+      commissionRate: DRIVER_COMMISSION_RATE,
+      summary: {
+        periodEarnings,
+        periodGrossFare,
+        periodTrips,
+        avgPerTrip,
+        bestDay,
+      },
+      today: {
+        date: todayKey,
+        earnings: todayEarnings,
+        trips: todayTrips,
+        remainingInr: Math.max(0, goal.dailyTargetInr - todayEarnings),
+        progressPct: goalProgressPct,
+      },
+      goal,
+      series,
+    });
+  } catch (error) {
+    console.error('Get Driver Analytics Error:', error);
+    return res.status(500).json({ message: 'Failed to load driver earnings analytics.' });
+  }
+};
+
+export const updateDriverShiftGoal = async (req, res) => {
+  const driverId = req.user.id;
+  const dailyTargetInr = Math.round(Number(req.body?.dailyTargetInr));
+  const dailyTripsTarget = Math.round(Number(req.body?.dailyTripsTarget));
+
+  if (
+    !Number.isFinite(dailyTargetInr) ||
+    dailyTargetInr < 200 ||
+    dailyTargetInr > 50000
+  ) {
+    return res.status(400).json({
+      message: 'Daily earnings target must be between ₹200 and ₹50,000.',
+    });
+  }
+
+  if (
+    !Number.isFinite(dailyTripsTarget) ||
+    dailyTripsTarget < 1 ||
+    dailyTripsTarget > 50
+  ) {
+    return res.status(400).json({
+      message: 'Daily trips target must be between 1 and 50 trips.',
+    });
+  }
+
+  try {
+    const saved = await upsertDriverShiftGoal(
+      driverId,
+      dailyTargetInr,
+      dailyTripsTarget
+    );
+
+    return res.status(200).json({
+      message: 'Daily shift goal updated.',
+      goal: {
+        dailyTargetInr: Number(saved.daily_target_inr),
+        dailyTripsTarget: Number(saved.daily_trips_target),
+      },
+    });
+  } catch (error) {
+    console.error('Update Driver Shift Goal Error:', error);
+    return res.status(500).json({ message: 'Failed to update shift goal.' });
   }
 };

@@ -5,6 +5,8 @@ node_modules/
 .env
 .env.*
 !.env.example
+.runtime-jwt-secret
+**/.runtime-jwt-secret
 
 dist/
 build/

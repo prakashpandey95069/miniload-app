@@ -2,8 +2,10 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { disconnectSocket } from '../services/socket';
 import {
   clearAccessToken,
-  consumeLegacyTokenOnce,
+  getAccessToken,
+  getCachedSessionUser,
   setAccessToken,
+  setCachedSessionUser,
 } from '../services/sessionStore';
 import {
   logoutAllSessions as apiLogoutAllSessions,
@@ -14,24 +16,38 @@ import {
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
+  const [user, setUser] = useState(() => getCachedSessionUser());
   const [authLoading, setAuthLoading] = useState(true);
 
   const hydrateSession = useCallback(async () => {
     setAuthLoading(true);
     try {
-      const legacyToken = consumeLegacyTokenOnce();
-      const sessionData = await apiRestoreSession(legacyToken);
-      if (sessionData?.user && sessionData?.token) {
-        setAccessToken(sessionData.token);
-        setUser(sessionData.user);
-      } else {
+      const persistedToken = getAccessToken();
+      const result = await apiRestoreSession(persistedToken);
+
+      if (result?.status === 'ok' && result.user && result.token) {
+        setAccessToken(result.token);
+        setCachedSessionUser(result.user);
+        setUser(result.user);
+      } else if (result?.status === 'unauthorized') {
         clearAccessToken();
         setUser(null);
+      } else {
+        // Transient network/server glitch: preserve cached session if token exists
+        const cachedUser = getCachedSessionUser();
+        if (persistedToken && cachedUser) {
+          setUser(cachedUser);
+        } else {
+          setUser(null);
+        }
       }
     } catch {
-      clearAccessToken();
-      setUser(null);
+      const cachedUser = getCachedSessionUser();
+      if (getAccessToken() && cachedUser) {
+        setUser(cachedUser);
+      } else {
+        setUser(null);
+      }
     } finally {
       setAuthLoading(false);
     }
@@ -44,11 +60,13 @@ export function AuthProvider({ children }) {
   const login = useCallback((userData, token) => {
     disconnectSocket();
     setAccessToken(token);
+    setCachedSessionUser(userData);
     setUser(userData);
   }, []);
 
   const updateUser = useCallback((userData) => {
     if (!userData) return;
+    setCachedSessionUser(userData);
     setUser(userData);
   }, []);
 

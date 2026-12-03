@@ -6,12 +6,16 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import ForgotPassword from './pages/ForgotPassword';
 import Tracking from './pages/Tracking';
+import SharedTracking from './pages/SharedTracking';
+import SystemArchitecture from './pages/SystemArchitecture';
 import Navbar from './components/Navbar';
 import UserDashboard from './pages/dashboard/UserDashboard';
 import DriverDashboard from './pages/dashboard/DriverDashboard';
 import AdminDashboard from './pages/dashboard/AdminDashboard';
 import ProtectedRoute from './components/ProtectedRoute';
 import NotificationToastContainer from './components/NotificationToastContainer';
+import MobileBottomNav from './components/MobileBottomNav';
+import OfflineIndicator from './components/OfflineIndicator';
 import { AuthProvider } from './context/AuthContext';
 import { NotificationProvider } from './context/NotificationContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -30,7 +34,7 @@ function App() {
       <AuthProvider>
         <Router>
           <NotificationProvider>
-            <div className="min-h-screen bg-surface text-brand-black transition-colors duration-200">
+            <div className="min-h-screen bg-surface text-brand-black transition-colors duration-200 pb-20 md:pb-0">
               {mapsQuotaReached && (
                 <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-[1200] shadow-sm">
                   <span>
@@ -50,6 +54,7 @@ function App() {
               <Navbar />
             <Routes>
               <Route path="/" element={<Home />} />
+              <Route path="/architecture" element={<SystemArchitecture />} />
               <Route
                 path="/tracking/:bookingId"
                 element={
@@ -58,6 +63,7 @@ function App() {
                   </ProtectedRoute>
                 }
               />
+              <Route path="/track/shared/:token" element={<SharedTracking />} />
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
               <Route path="/forgot-password" element={<ForgotPassword />} />
@@ -97,6 +103,8 @@ function App() {
               />
             </Routes>
               <NotificationToastContainer />
+              <OfflineIndicator />
+              <MobileBottomNav />
             </div>
           </NotificationProvider>
         </Router>

@@ -582,8 +582,10 @@ export default function BookingHistory({ onBookingsLoaded }) {
                       <p className="text-xs font-semibold text-brand-black">
                         Cancel booking #{booking.id}?
                       </p>
-                      <p className="text-xs text-muted">
-                        This releases your request immediately and cannot be undone.
+                      <p className="text-xs text-muted leading-relaxed">
+                        {booking.status === "accepted"
+                          ? "A driver is already assigned. Cancelling now incurs a ₹50 late-cancellation fee and voids MiniLoad live GPS tracking, SOS safety, and OTP handover protection."
+                          : "This releases your request immediately and cannot be undone."}
                       </p>
                       {cancelError && (
                         <p

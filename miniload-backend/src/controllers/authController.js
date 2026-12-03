@@ -416,7 +416,8 @@ export const getCurrentSession = async (req, res) => {
     }
 
     const referralInfo = await ensureUserReferralCode(user.id).catch(() => null);
-    const { token, expiresIn } = signAccessToken(user, true);
+    const { token, expiresIn, maxAgeSeconds } = signAccessToken(user, true);
+    res.setHeader('Set-Cookie', buildSessionCookieHeader(req, token, maxAgeSeconds));
 
     return res.status(200).json({
       token,

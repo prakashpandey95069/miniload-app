@@ -15,6 +15,7 @@ import {
   Package,
   RefreshCw,
   Search,
+  Server,
   ShieldCheck,
   Star,
   Truck,
@@ -530,6 +531,16 @@ export default function AdminDashboard() {
                     </button>
                   );
                 })}
+                <button
+                  type="button"
+                  onClick={() => navigate('/architecture')}
+                  className="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap shrink-0 text-muted hover:text-brand-black hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-brand-yellow lg:mt-1 lg:pt-3 lg:border-t lg:border-black/8 lg:rounded-t-none"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <Server className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>System Architecture</span>
+                  </span>
+                </button>
               </nav>
             </div>
 

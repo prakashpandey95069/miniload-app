@@ -183,9 +183,12 @@ export function NotificationProvider({ children }) {
     if (!isSupported) return null;
     if (registrationRef.current) return registrationRef.current;
 
-    const reg = await navigator.serviceWorker.register('/push-sw.js', {
-      scope: '/',
-    });
+    let reg = await navigator.serviceWorker.getRegistration('/');
+    if (!reg) {
+      reg = await navigator.serviceWorker.register('/push-sw.js', {
+        scope: '/',
+      });
+    }
     await navigator.serviceWorker.ready;
     registrationRef.current = reg;
     return reg;
