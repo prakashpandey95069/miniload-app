@@ -592,60 +592,56 @@ export const createNewBooking = async (req, res) => {
 
     const io = req.app.get('io');
 
-    if (!io) {
-      console.error(
-        'Socket.IO instance not available'
-      );
-    } else {
-      // ----------------------------------------------
-      // FIND NEAREST VERIFIED DRIVERS (MATCHING VEHICLE TYPE)
-      // ----------------------------------------------
+    // ----------------------------------------------
+    // FIND NEAREST VERIFIED DRIVERS (MATCHING VEHICLE TYPE)
+    // ----------------------------------------------
+    const nearbyDrivers = await getNearestVerifiedDrivers(
+      pickupLatitude,
+      pickupLongitude,
+      5,
+      selectedVehicle.type
+    );
 
-      const nearbyDrivers =
-        await getNearestVerifiedDrivers(
-          pickupLatitude,
-          pickupLongitude,
-          5,
-          selectedVehicle.type
-        );
+    console.log(
+      `🚚 Found ${nearbyDrivers.length} nearby drivers for booking #${booking.id}`
+    );
 
-      console.log(
-        `🚚 Found ${nearbyDrivers.length} nearby drivers for booking #${booking.id}`
-      );
+    // ----------------------------------------------
+    // SEND ONLY TO NEARBY DRIVERS (WITHOUT OTPs)
+    // ----------------------------------------------
+    const driverSafeBooking = sanitizeBookingForDriver(booking);
 
-      // ----------------------------------------------
-      // SEND ONLY TO NEARBY DRIVERS (WITHOUT OTPs)
-      // ----------------------------------------------
+    for (const driver of nearbyDrivers) {
+      const hasDistance =
+        driver.distance_km !== null &&
+        driver.distance_km !== undefined &&
+        Number.isFinite(Number(driver.distance_km));
+      const numericDistance = hasDistance ? Number(driver.distance_km) : null;
 
-      const driverSafeBooking = sanitizeBookingForDriver(booking);
-
-      for (const driver of nearbyDrivers) {
-        io.to(`user-${driver.id}`).emit(
-          'new-booking',
-          {
-            ...driverSafeBooking,
-
-            distance_km:
-              Number(driver.distance_km),
-          }
-        );
-
-        console.log(
-          `📦 Booking #${booking.id} sent to driver ${driver.id} (${Number(
-            driver.distance_km
-          ).toFixed(2)} km)`
-        );
-
-        void dispatchNotification({
-          io,
-          userId: driver.id,
-          bookingId: booking.id,
-          eventType: 'new_booking_nearby',
-          title: `New ${booking.vehicle_type} load nearby (₹${booking.estimated_fare})`,
-          body: `${Number(driver.distance_km).toFixed(1)} km away • ${booking.pickup_address} → ${booking.drop_address}`,
-          targetUrl: '/dashboard/driver',
+      if (io) {
+        io.to(`user-${driver.id}`).emit('new-booking', {
+          ...driverSafeBooking,
+          distance_km: numericDistance,
         });
       }
+
+      const distanceLabel = hasDistance
+        ? `${numericDistance.toFixed(1)} km away`
+        : 'Nearby matching load';
+
+      console.log(
+        `📦 Booking #${booking.id} sent to driver ${driver.id} (${distanceLabel})`
+      );
+
+      void dispatchNotification({
+        io,
+        userId: driver.id,
+        bookingId: booking.id,
+        eventType: 'new_booking_nearby',
+        title: `New Ride Request — ₹${booking.estimated_fare} (${String(booking.vehicle_type).replace(/_/g, ' ')})`,
+        body: `${distanceLabel} • ${booking.pickup_address} → ${booking.drop_address}`,
+        targetUrl: '/dashboard/driver',
+      });
     }
 
     // ------------------------------------------------
@@ -1339,6 +1335,37 @@ export const driverCancelBooking = async (req, res) => {
         driver: null,
       });
       io.to('drivers').emit('new-booking', driverSafeBooking);
+    }
+
+    // Re-alert nearest matching drivers on their mobile screens (exclude driver who released)
+    const pLat = Number(released.pickup_lat);
+    const pLng = Number(released.pickup_lng);
+    if (Number.isFinite(pLat) && Number.isFinite(pLng)) {
+      const nextDrivers = await getNearestVerifiedDrivers(
+        pLat,
+        pLng,
+        5,
+        released.vehicle_type,
+        driverId
+      ).catch(() => []);
+      for (const candidate of nextDrivers) {
+        const hasDist =
+          candidate.distance_km !== null &&
+          candidate.distance_km !== undefined &&
+          Number.isFinite(Number(candidate.distance_km));
+        const distLabel = hasDist
+          ? `${Number(candidate.distance_km).toFixed(1)} km away`
+          : 'Reassigned nearby load';
+        void dispatchNotification({
+          io,
+          userId: candidate.id,
+          bookingId: released.id,
+          eventType: 'new_booking_nearby',
+          title: `Urgent Ride Available — ₹${released.estimated_fare}`,
+          body: `${distLabel} • ${released.pickup_address} → ${released.drop_address}`,
+          targetUrl: '/dashboard/driver',
+        });
+      }
     }
 
     void dispatchNotification({

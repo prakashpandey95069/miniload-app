@@ -159,31 +159,55 @@ export const sendTestNotification = async (req, res) => {
   try {
     const io = req.app.get('io');
     const role = req.user.role;
-    const targetUrl =
+    const requestedType = String(req.body?.type || 'default').toLowerCase();
+
+    const defaultTargetUrl =
       role === 'driver'
         ? '/dashboard/driver'
         : role === 'admin'
         ? '/dashboard/admin'
         : '/dashboard/user';
 
+    let eventType = 'system_test';
+    let soundEventType = 'system_test';
+    let title = 'MiniLoad Alerts Active';
+    let body =
+      role === 'driver'
+        ? 'You are all set to receive instant cargo requests, cancellations, and payment updates.'
+        : 'You are all set to receive real-time driver assignment, pickup arrival, and delivery alerts.';
+    let targetUrl = defaultTargetUrl;
+
+    if (requestedType === 'new_ride') {
+      eventType = 'new_booking_nearby';
+      soundEventType = 'new_booking_nearby';
+      title = 'Test New Ride Request — ₹380 (tata ace)';
+      body = '0.8 km away • Urgent dispatch alert tone preview for nearest drivers.';
+      targetUrl = '/dashboard/driver';
+    } else if (requestedType === 'picked_up') {
+      eventType = 'goods_picked_up';
+      soundEventType = 'goods_picked_up';
+      title = 'Test Goods Picked Up — On the way';
+      body = 'Cargo loaded! Distinct pickup confirmation alert tone preview.';
+      targetUrl = defaultTargetUrl;
+    }
+
     const result = await dispatchNotification({
       io,
       userId: req.user.id,
       bookingId: null,
-      eventType: 'system_test',
-      title: 'MiniLoad Alerts Active',
-      body:
-        role === 'driver'
-          ? 'You are all set to receive instant cargo requests, cancellations, and payment updates.'
-          : 'You are all set to receive real-time driver assignment, pickup arrival, and delivery alerts.',
+      eventType,
+      soundEventType,
+      title,
+      body,
       targetUrl,
+      skipPreferenceCheck: true,
     });
 
     return res.status(200).json({
       message:
         result.pushDelivered > 0
-          ? 'Test push notification sent to your browser and inbox.'
-          : 'Test alert delivered to your live inbox.',
+          ? 'Direct mobile notification sent to your device!'
+          : 'Alert sent. Enable browser notifications on your phone for lock-screen delivery.',
       pushAttempted: result.pushAttempted,
       pushDelivered: result.pushDelivered,
       notification: result.notification,

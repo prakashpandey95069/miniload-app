@@ -22,6 +22,12 @@ import {
   updateNotificationPreferencesApi,
   urlBase64ToUint8Array,
 } from '../services/notificationService';
+import {
+  getSoundAlertsEnabled,
+  setSoundAlertsEnabled,
+  unlockNotificationAudio,
+  playNotificationAlert,
+} from '../utils/notificationSounds';
 
 const NotificationContext = createContext(null);
 
@@ -86,11 +92,50 @@ export function NotificationProvider({ children }) {
       return false;
     }
   });
+  const [soundEnabled, setSoundEnabled] = useState(() => getSoundAlertsEnabled());
 
   const isSupported = useMemo(() => detectPushSupport(), []);
   const isEmbeddedFrame = useMemo(() => detectEmbeddedFrame(), []);
   const registrationRef = useRef(null);
   const toastTimersRef = useRef(new Map());
+  const playedSoundIdsRef = useRef(new Set());
+
+  const triggerDeduplicatedSound = useCallback((notificationId, eventType) => {
+    const key = notificationId ? `id-${notificationId}` : `${eventType}-${Math.floor(Date.now() / 1500)}`;
+    if (playedSoundIdsRef.current.has(key)) return;
+    playedSoundIdsRef.current.add(key);
+    if (playedSoundIdsRef.current.size > 100) {
+      const oldest = playedSoundIdsRef.current.values().next().value;
+      playedSoundIdsRef.current.delete(oldest);
+    }
+    void playNotificationAlert(eventType);
+  }, []);
+
+  const toggleSoundAlerts = useCallback(() => {
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      setSoundAlertsEnabled(next);
+      if (next) {
+        unlockNotificationAudio();
+        void playNotificationAlert('driver_assigned', { force: true });
+      }
+      return next;
+    });
+  }, []);
+
+  // Unlock HTMLAudio & WebAudio on first user gesture for mobile background ride rings
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const unlock = () => unlockNotificationAudio();
+    window.addEventListener('pointerdown', unlock, { once: true, passive: true });
+    window.addEventListener('touchstart', unlock, { once: true, passive: true });
+    window.addEventListener('keydown', unlock, { once: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('touchstart', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
 
   const clearToastTimer = useCallback((toastId) => {
     const timer = toastTimersRef.current.get(toastId);
@@ -181,20 +226,94 @@ export function NotificationProvider({ children }) {
 
   const ensureServiceWorker = useCallback(async () => {
     if (!isSupported) return null;
-    if (registrationRef.current) return registrationRef.current;
+    if (registrationRef.current) {
+      return registrationRef.current;
+    }
 
     let reg = await navigator.serviceWorker.getRegistration('/');
     if (!reg) {
       reg = await navigator.serviceWorker.register('/push-sw.js', {
         scope: '/',
       });
+    } else {
+      reg.update().catch(() => {});
     }
     await navigator.serviceWorker.ready;
     registrationRef.current = reg;
     return reg;
   }, [isSupported]);
 
-  // Listen for deep-link navigation messages from the Push Service Worker
+  // Display notification directly on the OS / mobile screen instead of an in-app toast.
+  // Uses the same deterministic tag as backend Web Push so the OS deduplicates automatically.
+  const showNativeOsNotification = useCallback(
+    async (incoming) => {
+      if (
+        !incoming ||
+        typeof window === 'undefined' ||
+        !('Notification' in window) ||
+        window.Notification.permission !== 'granted'
+      ) {
+        return false;
+      }
+
+      const tag =
+        incoming.tag ||
+        (incoming.booking_id
+          ? `miniload-booking-${incoming.booking_id}-${incoming.event_type}`
+          : `miniload-${incoming.event_type}-${incoming.id}`);
+
+      const options = {
+        body: incoming.body,
+        icon: '/pwa-192x192.png',
+        badge: '/pwa-192x192.png',
+        tag,
+        renotify: true,
+        silent: false,
+        requireInteraction: Boolean(incoming.require_interaction),
+        vibrate: Array.isArray(incoming.vibrate) ? incoming.vibrate : [200, 100, 200],
+        sound: incoming.sound_url || undefined,
+        actions: Array.isArray(incoming.actions) ? incoming.actions : undefined,
+        data: {
+          targetUrl: incoming.target_url || '/',
+          bookingId: incoming.booking_id || null,
+          notificationId: incoming.id || null,
+          eventType: incoming.event_type || null,
+          soundEventType: incoming.sound_event_type || incoming.event_type || null,
+        },
+      };
+
+      try {
+        const reg = registrationRef.current || (await ensureServiceWorker());
+        if (reg && typeof reg.showNotification === 'function') {
+          await reg.showNotification(incoming.title, options);
+          return true;
+        }
+      } catch {
+        // Fallback to Window Notification API below
+      }
+
+      try {
+        if (!isEmbeddedFrame) {
+          const notif = new window.Notification(incoming.title, options);
+          notif.onclick = () => {
+            window.focus();
+            if (incoming.target_url && incoming.target_url.startsWith('/')) {
+              navigate(incoming.target_url);
+            }
+            notif.close();
+          };
+          return true;
+        }
+      } catch {
+        // Browser blocked direct Notification constructor
+      }
+
+      return false;
+    },
+    [ensureServiceWorker, isEmbeddedFrame, navigate]
+  );
+
+  // Listen for deep-link navigation & sound trigger messages from the Push Service Worker
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
       return undefined;
@@ -208,6 +327,9 @@ export function NotificationProvider({ children }) {
         !event.data.url.startsWith('//')
       ) {
         navigate(event.data.url);
+      } else if (event.data?.type === 'MINILOAD_PUSH_RECEIVED') {
+        const evtType = event.data.soundEventType || event.data.eventType || 'system_test';
+        triggerDeduplicatedSound(event.data.notificationId, evtType);
       }
     };
 
@@ -215,7 +337,7 @@ export function NotificationProvider({ children }) {
     return () => {
       navigator.serviceWorker.removeEventListener('message', handleSwMessage);
     };
-  }, [navigate]);
+  }, [navigate, triggerDeduplicatedSound]);
 
   // Sync inbox, Service Worker state, and real-time Socket.IO listener for logged-in user
   useEffect(() => {
@@ -280,7 +402,17 @@ export function NotificationProvider({ children }) {
         }
         return [incoming, ...prev].slice(0, 50);
       });
-      enqueueToast(incoming);
+
+      const soundEventType = incoming.sound_event_type || incoming.event_type;
+      triggerDeduplicatedSound(incoming.id, soundEventType);
+
+      // Mobile-screen-first delivery: send straight to OS notification shade when granted.
+      // Only fall back to in-app toast if native OS notifications are unavailable/denied.
+      void showNativeOsNotification(incoming).then((shownOnOs) => {
+        if (!shownOnOs) {
+          enqueueToast(incoming);
+        }
+      });
     };
 
     if (socket) {
@@ -300,6 +432,8 @@ export function NotificationProvider({ children }) {
     refreshNotifications,
     refreshPreferences,
     enqueueToast,
+    showNativeOsNotification,
+    triggerDeduplicatedSound,
   ]);
 
   const enableBrowserPush = useCallback(async () => {
@@ -348,7 +482,18 @@ export function NotificationProvider({ children }) {
 
       await savePushSubscription(subscription.toJSON());
       setIsSubscribed(true);
-      setActionMessage('Browser push alerts enabled for this device.');
+      unlockNotificationAudio();
+      setActionMessage('Direct mobile push alerts enabled for this device.');
+      void showNativeOsNotification({
+        id: `welcome-${Date.now()}`,
+        event_type: 'driver_assigned',
+        title: 'MiniLoad Mobile Alerts Active',
+        body: 'New ride requests and pickup alerts will now appear directly on your mobile screen.',
+        target_url: '/',
+        sound_url: '/sounds/driver-assigned.wav',
+        vibrate: [200, 100, 200],
+        tag: 'miniload-push-enabled',
+      });
       return true;
     } catch (error) {
       setIsSubscribed(false);
@@ -387,26 +532,37 @@ export function NotificationProvider({ children }) {
     }
   }, [isSupported]);
 
-  const sendTestAlert = useCallback(async () => {
-    setActionMessage('');
-    setActionError('');
-    setSendingTest(true);
-    try {
-      const result = await sendTestNotificationApi();
-      setActionMessage(result.message || 'Test alert sent.');
-      if (result.notification) {
-        setNotifications((prev) => {
-          if (prev.some((n) => n.id === result.notification.id)) return prev;
-          return [result.notification, ...prev].slice(0, 50);
-        });
-        enqueueToast(result.notification);
+  const sendTestAlert = useCallback(
+    async (testType = 'default') => {
+      setActionMessage('');
+      setActionError('');
+      setSendingTest(true);
+      unlockNotificationAudio();
+      const safeType = typeof testType === 'string' ? testType : 'default';
+      try {
+        const result = await sendTestNotificationApi(safeType);
+        setActionMessage(result.message || 'Test alert sent.');
+        if (result.notification) {
+          setNotifications((prev) => {
+            if (prev.some((n) => n.id === result.notification.id)) return prev;
+            return [result.notification, ...prev].slice(0, 50);
+          });
+          const soundEventType =
+            result.notification.sound_event_type || result.notification.event_type;
+          triggerDeduplicatedSound(result.notification.id, soundEventType);
+          const shownOnOs = await showNativeOsNotification(result.notification);
+          if (!shownOnOs) {
+            enqueueToast(result.notification);
+          }
+        }
+      } catch (error) {
+        setActionError(error.message || 'Could not send test alert.');
+      } finally {
+        setSendingTest(false);
       }
-    } catch (error) {
-      setActionError(error.message || 'Could not send test alert.');
-    } finally {
-      setSendingTest(false);
-    }
-  }, [enqueueToast]);
+    },
+    [enqueueToast, showNativeOsNotification, triggerDeduplicatedSound]
+  );
 
   const markAsRead = useCallback(async (notificationId) => {
     setNotifications((prev) =>
@@ -501,9 +657,11 @@ export function NotificationProvider({ children }) {
       preferenceFeedback,
       preferenceError,
       bannerDismissed,
+      soundEnabled,
       enableBrowserPush,
       disableBrowserPush,
       sendTestAlert,
+      toggleSoundAlerts,
       markAsRead,
       markAllAsRead,
       togglePreference,
@@ -533,9 +691,11 @@ export function NotificationProvider({ children }) {
       preferenceFeedback,
       preferenceError,
       bannerDismissed,
+      soundEnabled,
       enableBrowserPush,
       disableBrowserPush,
       sendTestAlert,
+      toggleSoundAlerts,
       markAsRead,
       markAllAsRead,
       togglePreference,

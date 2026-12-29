@@ -26,6 +26,11 @@ export default defineConfig(({ mode }) => {
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
           'push-sw.js',
+          'sounds/new-ride.wav',
+          'sounds/ride-picked-up.wav',
+          'sounds/driver-assigned.wav',
+          'sounds/ride-delivered.wav',
+          'sounds/ride-alert.wav',
         ],
         manifest: {
           id: '/',
@@ -89,7 +94,7 @@ export default defineConfig(({ mode }) => {
           skipWaiting: true,
           clientsClaim: true,
           cleanupOutdatedCaches: true,
-          globPatterns: ['**/*.{js,css,ico,png,svg,woff,woff2}'],
+          globPatterns: ['**/*.{js,css,ico,png,svg,woff,woff2,wav}'],
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           navigateFallback: null,
           runtimeCaching: [

@@ -242,7 +242,7 @@ export default function NotificationBell() {
                 <button
                   type="button"
                   disabled={sendingTest}
-                  onClick={sendTestAlert}
+                  onClick={() => sendTestAlert('default')}
                   className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white border border-black/10 text-brand-black hover:bg-surface transition whitespace-nowrap disabled:opacity-50"
                 >
                   {sendingTest ? (

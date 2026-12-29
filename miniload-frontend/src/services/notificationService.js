@@ -78,10 +78,11 @@ export const markAllNotificationsReadApi = async () => {
   return parseResponse(res, 'Failed to mark notifications as read');
 };
 
-export const sendTestNotificationApi = async () => {
+export const sendTestNotificationApi = async (type = 'default') => {
   const res = await apiFetch(`${API_URL}/test`, {
     method: 'POST',
     headers: getAuthHeaders(),
+    body: JSON.stringify({ type }),
   });
   return parseResponse(res, 'Failed to send test alert');
 };

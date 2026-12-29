@@ -351,13 +351,19 @@ export const getNearestVerifiedDrivers = async (
   pickupLat,
   pickupLng,
   limit = 5,
-  vehicleType = null
+  vehicleType = null,
+  excludeDriverId = null
 ) => {
   const params = [pickupLat, pickupLng, limit];
   let vehicleFilter = '';
   if (vehicleType) {
     params.push(String(vehicleType));
     vehicleFilter = `AND (k.vehicle_type IS NULL OR k.vehicle_type = $${params.length})`;
+  }
+  let excludeFilter = '';
+  if (excludeDriverId !== null && excludeDriverId !== undefined) {
+    params.push(Number(excludeDriverId));
+    excludeFilter = `AND u.id <> $${params.length}`;
   }
 
   const result = await pool.query(
@@ -370,21 +376,24 @@ export const getNearestVerifiedDrivers = async (
       u.longitude,
       k.vehicle_type,
 
-      (
-        6371 * acos(
-          LEAST(
-            1,
-            GREATEST(
-              -1,
-              cos(radians($1))
-              * cos(radians(u.latitude))
-              * cos(radians(u.longitude) - radians($2))
-              + sin(radians($1))
-              * sin(radians(u.latitude))
+      CASE
+        WHEN u.latitude IS NOT NULL AND u.longitude IS NOT NULL THEN (
+          6371 * acos(
+            LEAST(
+              1,
+              GREATEST(
+                -1,
+                cos(radians($1))
+                * cos(radians(u.latitude))
+                * cos(radians(u.longitude) - radians($2))
+                + sin(radians($1))
+                * sin(radians(u.latitude))
+              )
             )
           )
         )
-      ) AS distance_km
+        ELSE NULL
+      END AS distance_km
 
     FROM users u
     LEFT JOIN driver_kyc_documents k ON k.driver_id = u.id
@@ -392,11 +401,18 @@ export const getNearestVerifiedDrivers = async (
     WHERE u.role = 'driver'
       AND u.is_verified = true
       AND u.verification_status = 'approved'
-      AND u.latitude IS NOT NULL
-      AND u.longitude IS NOT NULL
       ${vehicleFilter}
+      ${excludeFilter}
+      AND (
+        (u.latitude IS NOT NULL AND u.longitude IS NOT NULL)
+        OR EXISTS (
+          SELECT 1 FROM push_subscriptions ps WHERE ps.user_id = u.id
+        )
+      )
 
-    ORDER BY distance_km ASC
+    ORDER BY
+      CASE WHEN u.latitude IS NOT NULL AND u.longitude IS NOT NULL THEN 0 ELSE 1 END ASC,
+      distance_km ASC NULLS LAST
 
     LIMIT $3
     `,

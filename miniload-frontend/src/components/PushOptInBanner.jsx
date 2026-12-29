@@ -28,16 +28,16 @@ export default function PushOptInBanner({ className = '' }) {
 
   const isDriver = user.role === 'driver';
   const headline = isDriver
-    ? 'Get instant browser alerts for nearby loads'
-    : 'Get instant alerts when your driver is assigned or arrives';
+    ? 'Enable direct mobile alerts for new rides'
+    : 'Get direct mobile alerts for driver & pickup updates';
   const subtext =
     permission === 'denied'
-      ? 'Notifications are blocked in browser settings. Live in-app alerts remain active while MiniLoad is open.'
+      ? 'Mobile notifications are blocked in browser settings. Allow notifications in site settings to receive lock-screen alerts.'
       : isEmbeddedFrame
-      ? 'Live in-app alerts are active here. Open in a browser tab to enable OS background notifications.'
+      ? 'Live alerts are active here. Open MiniLoad in a browser tab or mobile home screen for direct lock-screen push alerts.'
       : isDriver
-      ? 'Never miss new cargo requests, cancellations, or verified payment alerts—even in another tab.'
-      : 'Receive live browser notifications for driver arrival within 300m, cargo handover, and payment confirmations.';
+      ? 'Receive lock-screen ride requests with a loud distinct ringtone and vibration whenever a nearby customer books.'
+      : 'Get lock-screen notifications with distinct sounds when your driver is assigned, arrives, and picks up your load.';
 
   return (
     <div

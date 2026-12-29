@@ -18,6 +18,112 @@ const EVENT_TYPE_TO_PREFERENCE = {
   new_booking_nearby: 'nearby_loads',
 };
 
+export const EVENT_ALERT_PROFILES = {
+  new_booking_nearby: {
+    soundUrl: '/sounds/new-ride.wav',
+    vibrate: [400, 150, 400, 150, 600, 150, 400],
+    requireInteraction: true,
+    urgency: 'high',
+    channel: 'new-ride-alerts',
+    actions: [
+      { action: 'open', title: 'View & Accept Ride' },
+      { action: 'dismiss', title: 'Dismiss' },
+    ],
+  },
+  goods_picked_up: {
+    soundUrl: '/sounds/ride-picked-up.wav',
+    vibrate: [180, 90, 260, 90, 180],
+    requireInteraction: true,
+    urgency: 'high',
+    channel: 'pickup-updates',
+    actions: [{ action: 'open', title: 'Track Live Ride' }],
+  },
+  driver_assigned: {
+    soundUrl: '/sounds/driver-assigned.wav',
+    vibrate: [220, 100, 220],
+    requireInteraction: true,
+    urgency: 'high',
+    channel: 'ride-updates',
+    actions: [{ action: 'open', title: 'Track Driver' }],
+  },
+  driver_arriving_pickup: {
+    soundUrl: '/sounds/driver-assigned.wav',
+    vibrate: [250, 100, 250, 100, 250],
+    requireInteraction: true,
+    urgency: 'high',
+    channel: 'ride-updates',
+    actions: [{ action: 'open', title: 'Open OTP & Tracking' }],
+  },
+  goods_delivered: {
+    soundUrl: '/sounds/ride-delivered.wav',
+    vibrate: [140, 80, 140, 80, 320],
+    requireInteraction: false,
+    urgency: 'normal',
+    channel: 'ride-updates',
+    actions: [{ action: 'open', title: 'View Receipt' }],
+  },
+  payment_verified: {
+    soundUrl: '/sounds/ride-delivered.wav',
+    vibrate: [140, 80, 220],
+    requireInteraction: false,
+    urgency: 'normal',
+    channel: 'payments',
+    actions: [{ action: 'open', title: 'View Details' }],
+  },
+  upi_reference_shared: {
+    soundUrl: '/sounds/driver-assigned.wav',
+    vibrate: [180, 90, 180],
+    requireInteraction: true,
+    urgency: 'high',
+    channel: 'payments',
+    actions: [{ action: 'open', title: 'Verify UPI' }],
+  },
+  booking_cancelled: {
+    soundUrl: '/sounds/ride-alert.wav',
+    vibrate: [500, 200, 500, 200, 500],
+    requireInteraction: true,
+    urgency: 'high',
+    channel: 'urgent-alerts',
+    actions: [{ action: 'open', title: 'Open Booking' }],
+  },
+  post_accept_cancellation: {
+    soundUrl: '/sounds/ride-alert.wav',
+    vibrate: [350, 150, 350],
+    requireInteraction: true,
+    urgency: 'high',
+    channel: 'urgent-alerts',
+    actions: [{ action: 'open', title: 'Inspect Booking' }],
+  },
+  sos_emergency: {
+    soundUrl: '/sounds/ride-alert.wav',
+    vibrate: [600, 150, 600, 150, 600, 150, 600],
+    requireInteraction: true,
+    urgency: 'high',
+    channel: 'sos-alerts',
+    actions: [{ action: 'open', title: 'Open Safety Console' }],
+  },
+  system_test: {
+    soundUrl: '/sounds/driver-assigned.wav',
+    vibrate: [200, 100, 200],
+    requireInteraction: false,
+    urgency: 'high',
+    channel: 'test-alerts',
+    actions: [{ action: 'open', title: 'Open MiniLoad' }],
+  },
+};
+
+const DEFAULT_ALERT_PROFILE = {
+  soundUrl: '/sounds/driver-assigned.wav',
+  vibrate: [150, 80, 150],
+  requireInteraction: false,
+  urgency: 'normal',
+  channel: 'general',
+  actions: [{ action: 'open', title: 'Open MiniLoad' }],
+};
+
+export const getAlertProfile = (eventType) =>
+  EVENT_ALERT_PROFILES[eventType] || DEFAULT_ALERT_PROFILE;
+
 let vapidKeys = null;
 let vapidConfiguredFromEnv = false;
 
@@ -120,8 +226,9 @@ export const sanitizeSafeTargetUrl = (url) => {
 
 /**
  * Persists a notification in DB, emits real-time Socket.IO event for immediate
- * in-app toast & bell sync, and dispatches signed Web Push alerts to all of the
- * user's subscribed browsers. Automatically prunes expired (404/410) endpoints.
+ * OS/sound sync, and dispatches high-urgency signed Web Push alerts directly to
+ * all of the user's subscribed mobile/desktop devices. Automatically prunes
+ * expired (404/410) endpoints.
  *
  * Security note: Never pass handover OTPs into title or body.
  */
@@ -133,13 +240,15 @@ export const dispatchNotification = async ({
   title,
   body,
   targetUrl = '/',
+  soundEventType = null,
+  skipPreferenceCheck = false,
 }) => {
   if (!userId || !eventType || !title || !body) {
     return { notification: null, pushAttempted: 0, pushDelivered: 0, skippedByPreference: false };
   }
 
   const prefKey = EVENT_TYPE_TO_PREFERENCE[eventType];
-  if (prefKey) {
+  if (prefKey && !skipPreferenceCheck) {
     try {
       const prefs = await getNotificationPreferences(userId);
       if (prefs[prefKey] === false) {
@@ -156,6 +265,10 @@ export const dispatchNotification = async ({
   }
 
   const safeTargetUrl = sanitizeSafeTargetUrl(targetUrl);
+  const profile = getAlertProfile(soundEventType || eventType);
+  const notificationTag = bookingId
+    ? `miniload-booking-${bookingId}-${eventType}`
+    : `miniload-${eventType}`;
 
   let notification = null;
   try {
@@ -182,8 +295,22 @@ export const dispatchNotification = async ({
     };
   }
 
+  const resolvedTag = bookingId
+    ? notificationTag
+    : `miniload-${eventType}-${notification.id}`;
+
+  const socketPayload = {
+    ...notification,
+    sound_event_type: soundEventType || eventType,
+    sound_url: profile.soundUrl,
+    vibrate: profile.vibrate,
+    require_interaction: profile.requireInteraction,
+    tag: resolvedTag,
+    actions: profile.actions,
+  };
+
   if (io) {
-    io.to(`user-${userId}`).emit('notification:received', notification);
+    io.to(`user-${userId}`).emit('notification:received', socketPayload);
   }
 
   let pushAttempted = 0;
@@ -198,14 +325,18 @@ export const dispatchNotification = async ({
         notificationId: notification.id,
         bookingId: notification.booking_id,
         eventType: notification.event_type,
+        soundEventType: soundEventType || eventType,
         title: notification.title,
         body: notification.body,
         targetUrl: notification.target_url,
-        icon: '/favicon.svg',
-        badge: '/favicon.svg',
-        tag: bookingId
-          ? `miniload-booking-${bookingId}-${eventType}`
-          : `miniload-${eventType}-${notification.id}`,
+        icon: '/pwa-192x192.png',
+        badge: '/pwa-192x192.png',
+        sound: profile.soundUrl,
+        vibrate: profile.vibrate,
+        requireInteraction: profile.requireInteraction,
+        channel: profile.channel,
+        actions: profile.actions,
+        tag: resolvedTag,
         timestamp: Date.now(),
       });
 
@@ -226,7 +357,13 @@ export const dispatchNotification = async ({
               },
             },
             payload,
-            { TTL: 3600 }
+            {
+              TTL: 3600,
+              urgency: profile.urgency,
+              headers: {
+                Urgency: profile.urgency,
+              },
+            }
           );
           pushDelivered += 1;
         } catch (pushErr) {
@@ -247,5 +384,6 @@ export const dispatchNotification = async ({
     console.warn('⚠️ Push fan-out warning:', err.message);
   }
 
-  return { notification, pushAttempted, pushDelivered };
+  return { notification: socketPayload, pushAttempted, pushDelivered };
 };
+

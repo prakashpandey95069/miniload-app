@@ -21,6 +21,8 @@ import {
   ShieldCheck,
   Sun,
   Truck,
+  Volume2,
+  VolumeX,
   XCircle,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -124,6 +126,8 @@ export default function ProfileNotificationSettings() {
     enableBrowserPush,
     disableBrowserPush,
     sendTestAlert,
+    soundEnabled,
+    toggleSoundAlerts,
     togglePreference,
     updatePreferences,
   } = useNotifications();
@@ -378,7 +382,7 @@ export default function ProfileNotificationSettings() {
           <button
             type="button"
             disabled={sendingTest}
-            onClick={sendTestAlert}
+            onClick={() => sendTestAlert('default')}
             className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl border border-black/10 bg-white hover:bg-surface text-brand-black transition whitespace-nowrap disabled:opacity-50"
           >
             {sendingTest ? (
@@ -413,6 +417,74 @@ export default function ProfileNotificationSettings() {
             </span>
           )}
           {actionError && <span className="font-medium text-danger">{actionError}</span>}
+        </div>
+      </div>
+
+      {/* Sound & Vibration Alerts Toggle + Distinct Tone Test Controls */}
+      <div className="px-5 sm:px-6 py-4 border-b border-black/8 space-y-3">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 bg-brand-yellow/25 text-brand-black">
+              {soundEnabled ? (
+                <Volume2 className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <VolumeX className="w-4 h-4" aria-hidden="true" />
+              )}
+            </div>
+            <div className="min-w-0">
+              <p
+                id="pref-label-sound-alerts"
+                className="font-display font-bold text-sm text-brand-black leading-snug"
+              >
+                Distinct Alert Sounds &amp; Vibration
+              </p>
+              <p className="text-xs text-muted mt-0.5 leading-snug">
+                Separate loud ringtone for new ride requests and bright chime when cargo is picked up. Direct mobile notifications replace in-app popups when enabled.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={soundEnabled}
+            aria-labelledby="pref-label-sound-alerts"
+            onClick={toggleSoundAlerts}
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors focus:outline-none focus:ring-2 focus:ring-brand-yellow focus:ring-offset-2 dark:focus:ring-offset-[#14161D] ${
+              soundEnabled
+                ? 'bg-brand-black border-brand-black dark:bg-brand-yellow/25 dark:border-brand-yellow'
+                : 'bg-surface-alt border-black/15 dark:bg-surface-alt dark:border-white/25'
+            }`}
+          >
+            <span
+              className={`inline-block h-4 w-4 rounded-full transition-transform ${
+                soundEnabled
+                  ? 'translate-x-5 bg-brand-yellow'
+                  : 'translate-x-1 bg-white border border-black/15 dark:bg-white/85 dark:border-transparent'
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 pl-0 sm:pl-12">
+          <button
+            type="button"
+            disabled={sendingTest}
+            onClick={() => sendTestAlert('new_ride')}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl border border-black/10 bg-surface-alt hover:bg-brand-yellow/25 text-brand-black transition disabled:opacity-50"
+          >
+            <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+            Test New Ride Alert
+          </button>
+          <button
+            type="button"
+            disabled={sendingTest}
+            onClick={() => sendTestAlert('picked_up')}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl border border-black/10 bg-surface-alt hover:bg-success/15 text-brand-black transition disabled:opacity-50"
+          >
+            <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+            Test Pickup Alert
+          </button>
         </div>
       </div>
 
