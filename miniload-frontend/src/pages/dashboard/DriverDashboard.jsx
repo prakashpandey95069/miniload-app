@@ -12,7 +12,6 @@ import {
   WalletCards,
   Banknote,
   Smartphone,
-  CreditCard,
   ExternalLink,
   KeyRound,
   Route as RouteIcon,
@@ -476,10 +475,26 @@ export default function DriverDashboard() {
     setError('');
 
     try {
+      let driverCoords = null;
+      if (navigator.geolocation) {
+        driverCoords = await new Promise((resolve) => {
+          navigator.geolocation.getCurrentPosition(
+            (pos) =>
+              resolve({
+                lat: pos.coords.latitude,
+                lng: pos.coords.longitude,
+              }),
+            () => resolve(null),
+            { enableHighAccuracy: true, timeout: 4000, maximumAge: 60000 }
+          );
+        });
+      }
+
       await updateBookingStatus(
         id,
         nextStatus,
-        requiresOtp ? enteredOtp : undefined
+        requiresOtp ? enteredOtp : undefined,
+        driverCoords
       );
 
       setOtpInputs((prev) => ({ ...prev, [id]: '' }));
@@ -500,7 +515,10 @@ export default function DriverDashboard() {
     setError('');
 
     try {
-      await markPaymentPaid(bookingId, paymentMethod);
+      const utrInput =
+        paymentMethod === 'upi' ? (otpInputs[`utr-${bookingId}`] || '').trim() : '';
+      await markPaymentPaid(bookingId, paymentMethod, utrInput);
+      setOtpInputs((prev) => ({ ...prev, [`utr-${bookingId}`]: '' }));
       await loadData();
     } catch (err) {
       setError(err.message);
@@ -1077,11 +1095,34 @@ export default function DriverDashboard() {
                       </span>
                     </div>
 
-                    <p className="text-sm font-display font-bold text-brand-black mb-3">
-                      Select payment method
+                    <p className="text-sm font-display font-bold text-brand-black mb-2">
+                      Confirm payment received
+                    </p>
+                    <p className="text-xs text-muted mb-3">
+                      Online Razorpay payments verify automatically. For UPI, enter or confirm the customer&apos;s UTR reference.
                     </p>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <div className="mb-3">
+                      <input
+                        type="text"
+                        maxLength={24}
+                        placeholder={
+                          trip.payment_reference
+                            ? `Customer UTR: ${trip.payment_reference}`
+                            : 'Enter UPI UTR / Transaction ID (required for UPI)'
+                        }
+                        value={otpInputs[`utr-${trip.id}`] || ''}
+                        onChange={(e) =>
+                          setOtpInputs((prev) => ({
+                            ...prev,
+                            [`utr-${trip.id}`]: e.target.value.toUpperCase(),
+                          }))
+                        }
+                        className="w-full bg-surface-alt rounded-xl px-3.5 py-2.5 text-xs font-mono text-brand-black placeholder:font-body placeholder:text-muted outline-none focus:ring-2 focus:ring-brand-yellow"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <button
                         type="button"
                         onClick={() => handlePayment(trip.id, 'cash')}
@@ -1093,7 +1134,7 @@ export default function DriverDashboard() {
                         ) : (
                           <>
                             <Banknote className="w-4 h-4" />
-                            Cash
+                            Cash Received
                           </>
                         )}
                       </button>
@@ -1109,23 +1150,7 @@ export default function DriverDashboard() {
                         ) : (
                           <>
                             <Smartphone className="w-4 h-4" />
-                            UPI
-                          </>
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handlePayment(trip.id, 'online')}
-                        disabled={paymentLoadingId !== null}
-                        className="bg-white border-2 border-brand-black text-brand-black py-3 rounded-xl font-display font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
-                      >
-                        {paymentLoadingId === `${trip.id}-online` ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <>
-                            <CreditCard className="w-4 h-4" />
-                            Online
+                            Verify UPI
                           </>
                         )}
                       </button>

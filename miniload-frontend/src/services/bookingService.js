@@ -1,3 +1,4 @@
+import { apiFetch } from '../utils/errorMessages';
 import { getApiUrl } from './config';
 import { buildAuthHeaders, getAccessToken } from './sessionStore';
 
@@ -33,7 +34,7 @@ export const estimateFare = async ({
   dropLng,
   stops = [],
 }) => {
-  const res = await fetch(
+  const res = await apiFetch(
     `${API_BASE_URL}/estimate`,
     {
       method: 'POST',
@@ -67,7 +68,7 @@ export const estimateFare = async ({
 // =========================================
 
 export const createBooking = async (bookingData) => {
-  const res = await fetch(`${API_BASE_URL}`, {
+  const res = await apiFetch(`${API_BASE_URL}`, {
     method: 'POST',
 
     headers: {
@@ -134,7 +135,7 @@ export const getBookingById = async (bookingId) => {
     throw new Error('Booking ID is required');
   }
 
-  const res = await fetch(
+  const res = await apiFetch(
     `${API_BASE_URL}/${bookingId}`,
     {
       method: 'GET',
@@ -159,7 +160,7 @@ export const getBookingById = async (bookingId) => {
 // =========================================
 
 export const getMyBookings = async () => {
-  const res = await fetch(
+  const res = await apiFetch(
     `${API_BASE_URL}/my`,
     {
       method: 'GET',
@@ -184,7 +185,7 @@ export const getMyBookings = async () => {
 // =========================================
 
 export const getAvailableBookings = async () => {
-  const res = await fetch(
+  const res = await apiFetch(
     `${API_BASE_URL}/available`,
     {
       method: 'GET',
@@ -213,7 +214,7 @@ export const acceptBooking = async (bookingId) => {
     throw new Error('Booking ID is required');
   }
 
-  const res = await fetch(
+  const res = await apiFetch(
     `${API_BASE_URL}/${bookingId}/accept`,
     {
       method: 'POST',
@@ -240,7 +241,8 @@ export const acceptBooking = async (bookingId) => {
 export const updateBookingStatus = async (
   bookingId,
   status,
-  otp
+  otp,
+  coords = null
 ) => {
   if (!bookingId) {
     throw new Error('Booking ID is required');
@@ -254,8 +256,16 @@ export const updateBookingStatus = async (
   if (otp !== undefined && otp !== null && String(otp).trim() !== '') {
     body.otp = String(otp).trim();
   }
+  if (
+    coords &&
+    Number.isFinite(Number(coords.lat)) &&
+    Number.isFinite(Number(coords.lng))
+  ) {
+    body.driverLat = Number(coords.lat);
+    body.driverLng = Number(coords.lng);
+  }
 
-  const res = await fetch(
+  const res = await apiFetch(
     `${API_BASE_URL}/${bookingId}/status`,
     {
       method: 'PATCH',
@@ -281,7 +291,7 @@ export const updateBookingStatus = async (
 // =========================================
 
 export const getMyDriverBookings = async () => {
-  const res = await fetch(
+  const res = await apiFetch(
     `${API_BASE_URL}/driver/my`,
     {
       method: 'GET',
@@ -303,7 +313,8 @@ export const getMyDriverBookings = async () => {
 
 export const markPaymentPaid = async (
   bookingId,
-  paymentMethod
+  paymentMethod,
+  utrReference = ''
 ) => {
   if (!bookingId) {
     throw new Error(
@@ -311,16 +322,19 @@ export const markPaymentPaid = async (
     );
   }
 
-  const res = await fetch(
+  const payload = { paymentMethod };
+  if (typeof utrReference === 'string' && utrReference.trim()) {
+    payload.utrReference = utrReference.trim().toUpperCase();
+  }
+
+  const res = await apiFetch(
     `${API_BASE_URL}/${bookingId}/payment`,
     {
       method: 'PATCH',
 
       headers: authHeaders(),
 
-      body: JSON.stringify({
-        paymentMethod,
-      }),
+      body: JSON.stringify(payload),
     }
   );
 
@@ -345,7 +359,7 @@ export const cancelBooking = async (bookingId) => {
     throw new Error('Booking ID is required');
   }
 
-  const res = await fetch(
+  const res = await apiFetch(
     `${API_BASE_URL}/${bookingId}/cancel`,
     {
       method: 'PATCH',
@@ -373,7 +387,7 @@ export const getBookingDriverProfile = async (bookingId) => {
     throw new Error('Booking ID is required');
   }
 
-  const res = await fetch(
+  const res = await apiFetch(
     `${API_BASE_URL}/${bookingId}/driver-profile`,
     {
       method: 'GET',
@@ -397,7 +411,7 @@ export const getBookingDriverProfile = async (bookingId) => {
 // =========================================
 
 export const createBookingShareLink = async (bookingId, regenerate = false) => {
-  const res = await fetch(`${API_BASE_URL}/${bookingId}/share`, {
+  const res = await apiFetch(`${API_BASE_URL}/${bookingId}/share`, {
     method: 'POST',
     headers: authHeaders(),
     body: JSON.stringify({ regenerate }),
@@ -410,7 +424,7 @@ export const createBookingShareLink = async (bookingId, regenerate = false) => {
 };
 
 export const revokeBookingShareLink = async (bookingId) => {
-  const res = await fetch(`${API_BASE_URL}/${bookingId}/share`, {
+  const res = await apiFetch(`${API_BASE_URL}/${bookingId}/share`, {
     method: 'DELETE',
     headers: authHeaders(),
   });
@@ -422,7 +436,7 @@ export const revokeBookingShareLink = async (bookingId) => {
 };
 
 export const getSharedBooking = async (token) => {
-  const res = await fetch(`${API_BASE_URL}/shared/${encodeURIComponent(token)}`, {
+  const res = await apiFetch(`${API_BASE_URL}/shared/${encodeURIComponent(token)}`, {
     method: 'GET',
     headers: { Accept: 'application/json' },
   });
@@ -438,7 +452,7 @@ export const getSharedBooking = async (token) => {
 // =========================================
 
 export const triggerBookingSos = async (bookingId, { latitude = null, longitude = null, note = '' } = {}) => {
-  const res = await fetch(`${API_BASE_URL}/${bookingId}/sos`, {
+  const res = await apiFetch(`${API_BASE_URL}/${bookingId}/sos`, {
     method: 'POST',
     headers: authHeaders(),
     body: JSON.stringify({ latitude, longitude, note }),
@@ -455,7 +469,7 @@ export const triggerBookingSos = async (bookingId, { latitude = null, longitude 
 // =========================================
 
 export const getDriverAnalytics = async (days = 7) => {
-  const res = await fetch(`${API_BASE_URL}/driver/analytics?days=${days === 30 ? 30 : 7}`, {
+  const res = await apiFetch(`${API_BASE_URL}/driver/analytics?days=${days === 30 ? 30 : 7}`, {
     method: 'GET',
     headers: authHeaders(),
   });
@@ -467,7 +481,7 @@ export const getDriverAnalytics = async (days = 7) => {
 };
 
 export const updateDriverShiftGoal = async ({ dailyTargetInr, dailyTripsTarget }) => {
-  const res = await fetch(`${API_BASE_URL}/driver/analytics/goal`, {
+  const res = await apiFetch(`${API_BASE_URL}/driver/analytics/goal`, {
     method: 'PUT',
     headers: authHeaders(),
     body: JSON.stringify({ dailyTargetInr, dailyTripsTarget }),

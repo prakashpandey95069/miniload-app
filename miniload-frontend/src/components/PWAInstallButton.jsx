@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   Check,
@@ -30,11 +31,16 @@ export function PWAInstallModal({ isOpen, onClose }) {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') onClose();
     };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
   const appUrl =
     typeof window !== 'undefined' ? `${window.location.origin}/` : 'https://miniload.app/';
@@ -61,27 +67,27 @@ export function PWAInstallModal({ isOpen, onClose }) {
     }
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-[1400] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4"
+      className="fixed inset-0 z-[2000] flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-xs p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="miniload-install-title"
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#14161D] border border-black/10 dark:border-white/15 shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom)]"
+        className="w-full sm:max-w-md max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#14161D] border border-black/10 dark:border-white/15 shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-5 pt-5 pb-4 border-b border-black/8 dark:border-white/10 flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
+        <div className="shrink-0 px-5 pt-5 pb-4 border-b border-black/8 dark:border-white/10 flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <img
               src="/pwa-192x192.png"
               alt="MiniLoad App Icon"
               className="w-12 h-12 rounded-2xl shadow-sm shrink-0 border border-black/10 dark:border-white/15"
             />
-            <div>
+            <div className="min-w-0">
               <h2
                 id="miniload-install-title"
                 className="font-display font-extrabold text-lg text-brand-black leading-tight"
@@ -97,14 +103,14 @@ export function PWAInstallModal({ isOpen, onClose }) {
             type="button"
             onClick={onClose}
             aria-label="Close install dialog"
-            className="p-2 rounded-xl text-muted hover:text-brand-black hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+            className="p-2 rounded-xl text-muted hover:text-brand-black hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Platform Switcher */}
-        <div className="px-5 pt-4">
+        <div className="shrink-0 px-5 pt-4">
           <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-surface-alt">
             {[
               { id: 'android', label: 'Android' },
@@ -117,7 +123,7 @@ export function PWAInstallModal({ isOpen, onClose }) {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`py-2 px-2.5 rounded-xl text-xs font-bold transition-all ${
+                  className={`py-2 px-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                     active
                       ? 'bg-brand-yellow text-brand-black shadow-xs'
                       : 'text-muted hover:text-brand-black'
@@ -131,7 +137,7 @@ export function PWAInstallModal({ isOpen, onClose }) {
         </div>
 
         {/* Body */}
-        <div className="p-5 space-y-4">
+        <div className="p-5 space-y-4 overflow-y-auto overscroll-contain">
           {isInstalled ? (
             <div className="rounded-2xl bg-success/10 border border-success/30 p-4 text-sm text-brand-black font-medium">
               MiniLoad is already installed and running as an app on this device.
@@ -147,7 +153,7 @@ export function PWAInstallModal({ isOpen, onClose }) {
                     type="button"
                     onClick={handleNativeInstall}
                     disabled={installing}
-                    className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-brand-yellow text-brand-black font-display font-bold text-sm hover:brightness-95 active:scale-[0.99] transition disabled:opacity-60"
+                    className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-brand-yellow text-brand-black font-display font-bold text-sm hover:brightness-95 active:scale-[0.99] transition disabled:opacity-60 cursor-pointer"
                   >
                     <Download className="w-4 h-4" />
                     {installing ? 'Opening Install Prompt...' : 'Install MiniLoad on Android'}
@@ -159,7 +165,7 @@ export function PWAInstallModal({ isOpen, onClose }) {
                     <span className="w-6 h-6 rounded-full bg-brand-yellow text-brand-black font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
                       1
                     </span>
-                    <span>
+                    <span className="leading-relaxed">
                       Open MiniLoad in <strong>Google Chrome</strong> on your Android phone.
                     </span>
                   </li>
@@ -167,7 +173,7 @@ export function PWAInstallModal({ isOpen, onClose }) {
                     <span className="w-6 h-6 rounded-full bg-brand-yellow text-brand-black font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
                       2
                     </span>
-                    <span>
+                    <span className="leading-relaxed">
                       Tap the <strong>⋮ menu</strong> in the top-right corner of Chrome.
                     </span>
                   </li>
@@ -175,7 +181,7 @@ export function PWAInstallModal({ isOpen, onClose }) {
                     <span className="w-6 h-6 rounded-full bg-brand-yellow text-brand-black font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
                       3
                     </span>
-                    <span>
+                    <span className="leading-relaxed">
                       Tap <strong>Install app</strong> (or <strong>Add to Home screen</strong>) and confirm.
                     </span>
                   </li>
@@ -184,15 +190,15 @@ export function PWAInstallModal({ isOpen, onClose }) {
             </div>
           ) : activeTab === 'ios' ? (
             <div className="space-y-3">
-              <p className="text-xs text-muted">
+              <p className="text-xs text-muted leading-relaxed">
                 Apple iOS installs apps directly via Safari without needing an App Store download:
               </p>
-              <ol className="space-y-3 text-sm text-brand-black">
+              <ol className="space-y-3.5 text-sm text-brand-black">
                 <li className="flex items-start gap-3">
                   <span className="w-6 h-6 rounded-full bg-brand-yellow text-brand-black font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
                     1
                   </span>
-                  <span>
+                  <span className="leading-relaxed">
                     Open this page in <strong>Safari</strong> on your iPhone or iPad.
                   </span>
                 </li>
@@ -200,10 +206,11 @@ export function PWAInstallModal({ isOpen, onClose }) {
                   <span className="w-6 h-6 rounded-full bg-brand-yellow text-brand-black font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
                     2
                   </span>
-                  <span className="flex items-center flex-wrap gap-1">
+                  <span className="leading-relaxed">
                     Tap the{' '}
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-surface-alt font-semibold text-xs">
-                      <Share className="w-3.5 h-3.5" /> Share
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 mx-0.5 rounded-lg bg-surface-alt font-semibold text-xs align-middle whitespace-nowrap">
+                      <Share className="w-3.5 h-3.5 shrink-0" />
+                      <span>Share</span>
                     </span>{' '}
                     button in the bottom Safari bar.
                   </span>
@@ -212,12 +219,16 @@ export function PWAInstallModal({ isOpen, onClose }) {
                   <span className="w-6 h-6 rounded-full bg-brand-yellow text-brand-black font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
                     3
                   </span>
-                  <span className="flex items-center flex-wrap gap-1">
+                  <span className="leading-relaxed">
                     Scroll down and tap{' '}
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-surface-alt font-semibold text-xs">
-                      <PlusSquare className="w-3.5 h-3.5" /> Add to Home Screen
-                    </span>
-                    , then tap <strong>Add</strong>.
+                    <span className="whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 mx-0.5 rounded-lg bg-surface-alt font-semibold text-xs align-middle">
+                        <PlusSquare className="w-3.5 h-3.5 shrink-0" />
+                        <span>Add to Home Screen</span>
+                      </span>
+                      ,
+                    </span>{' '}
+                    then tap <strong>Add</strong>.
                   </span>
                 </li>
               </ol>
@@ -233,7 +244,7 @@ export function PWAInstallModal({ isOpen, onClose }) {
               <button
                 type="button"
                 onClick={handleCopyUrl}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-black/12 dark:border-white/15 bg-surface-alt text-xs font-semibold text-brand-black hover:brightness-95 transition"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-black/12 dark:border-white/15 bg-surface-alt text-xs font-semibold text-brand-black hover:brightness-95 transition cursor-pointer"
               >
                 {copiedLink ? (
                   <>
@@ -265,7 +276,8 @@ export function PWAInstallModal({ isOpen, onClose }) {
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 

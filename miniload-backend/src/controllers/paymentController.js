@@ -3,6 +3,7 @@ import {
   getBookingById,
   saveBookingPaymentOrder,
   markBookingOnlinePaymentPaid,
+  markBookingOnlinePaymentPaidByOrderId,
   saveBookingUpiReference,
 } from '../models/bookingModel.js';
 import { dispatchNotification } from '../services/notificationService.js';
@@ -299,3 +300,183 @@ export const submitUpiReference = async (req, res) => {
     });
   }
 };
+
+export const handleRazorpayWebhook = async (req, res) => {
+  const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim() || '';
+  if (!webhookSecret) {
+    return res.status(503).json({
+      message: 'Razorpay webhook secret is not configured.',
+    });
+  }
+
+  const signatureHeader = req.headers['x-razorpay-signature'];
+  if (typeof signatureHeader !== 'string' || !signatureHeader.trim()) {
+    return res.status(400).json({ message: 'Missing webhook signature.' });
+  }
+
+  const rawBody = Buffer.isBuffer(req.body)
+    ? req.body
+    : Buffer.from(typeof req.body === 'string' ? req.body : JSON.stringify(req.body || {}), 'utf8');
+
+  const expectedSignature = crypto
+    .createHmac('sha256', webhookSecret)
+    .update(rawBody)
+    .digest('hex');
+
+  const providedBuf = Buffer.from(signatureHeader.trim(), 'utf8');
+  const expectedBuf = Buffer.from(expectedSignature, 'utf8');
+  const isValid =
+    providedBuf.length === expectedBuf.length &&
+    crypto.timingSafeEqual(providedBuf, expectedBuf);
+
+  if (!isValid) {
+    return res.status(400).json({ message: 'Invalid webhook signature.' });
+  }
+
+  let event;
+  try {
+    event = JSON.parse(rawBody.toString('utf8'));
+  } catch {
+    return res.status(400).json({ message: 'Invalid webhook JSON payload.' });
+  }
+
+  const eventType = event?.event;
+  if (eventType !== 'payment.captured' && eventType !== 'order.paid') {
+    return res.status(200).json({ received: true, ignored: true });
+  }
+
+  const paymentEntity = event?.payload?.payment?.entity;
+  const orderEntity = event?.payload?.order?.entity;
+  const orderId = paymentEntity?.order_id || orderEntity?.id;
+  const transactionId = paymentEntity?.id || orderEntity?.id || null;
+
+  if (!orderId || !transactionId) {
+    return res.status(200).json({ received: true, updated: false });
+  }
+
+  try {
+    const updatedBooking = await markBookingOnlinePaymentPaidByOrderId(
+      String(orderId),
+      String(transactionId)
+    );
+
+    if (updatedBooking) {
+      const io = req.app.get('io');
+      if (io) {
+        const payload = {
+          bookingId: updatedBooking.id,
+          paymentStatus: updatedBooking.payment_status,
+          paymentMethod: updatedBooking.payment_method,
+          paidAt: updatedBooking.paid_at,
+          transactionId: updatedBooking.payment_transaction_id,
+        };
+        io.to(`user-${updatedBooking.customer_id}`).emit('payment-completed', payload);
+        io.to('admins').emit('payment-completed', payload);
+        if (updatedBooking.driver_id) {
+          io.to(`user-${updatedBooking.driver_id}`).emit('payment-completed', payload);
+        }
+      }
+
+      void dispatchNotification({
+        io,
+        userId: updatedBooking.customer_id,
+        bookingId: updatedBooking.id,
+        eventType: 'payment_verified',
+        title: `Online payment verified — Booking #${updatedBooking.id}`,
+        body: `₹${updatedBooking.estimated_fare} payment confirmed automatically via Razorpay.`,
+        targetUrl: `/tracking/${updatedBooking.id}`,
+      });
+
+      if (updatedBooking.driver_id) {
+        void dispatchNotification({
+          io,
+          userId: updatedBooking.driver_id,
+          bookingId: updatedBooking.id,
+          eventType: 'payment_verified',
+          title: `Customer paid online — Booking #${updatedBooking.id}`,
+          body: `₹${updatedBooking.estimated_fare} online payment has been confirmed for your trip.`,
+          targetUrl: '/dashboard/driver',
+        });
+      }
+    }
+
+    return res.status(200).json({
+      received: true,
+      updated: Boolean(updatedBooking),
+    });
+  } catch (error) {
+    console.error('Razorpay Webhook Processing Error:', error);
+    return res.status(500).json({ message: 'Failed to process Razorpay webhook.' });
+  }
+};
+
+export const refundRazorpayPayment = async ({
+  paymentId,
+  amountPaise,
+  bookingId,
+  reason = 'Booking cancelled',
+}) => {
+  const { keyId, keySecret, enabled } = getRazorpayCredentials();
+  const safeAmountPaise = Math.max(0, Math.round(Number(amountPaise) || 0));
+
+  if (!paymentId || safeAmountPaise <= 0) {
+    return { refunded: false, status: 'skipped', refundId: null };
+  }
+
+  if (!enabled) {
+    return {
+      refunded: false,
+      status: 'refund_pending',
+      refundId: null,
+      error: 'Razorpay credentials not configured',
+    };
+  }
+
+  try {
+    const basicAuth = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
+    const rzpRes = await fetch(
+      `https://api.razorpay.com/v1/payments/${encodeURIComponent(String(paymentId))}/refund`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${basicAuth}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          amount: safeAmountPaise,
+          speed: 'normal',
+          notes: {
+            bookingId: String(bookingId),
+            reason: String(reason).slice(0, 120),
+          },
+        }),
+      }
+    );
+
+    const data = await rzpRes.json().catch(() => ({}));
+    if (!rzpRes.ok || !data?.id) {
+      console.error('Razorpay Refund API failed:', rzpRes.status, data);
+      return {
+        refunded: false,
+        status: 'refund_pending',
+        refundId: null,
+        error: data?.error?.description || 'Refund request could not be completed automatically.',
+      };
+    }
+
+    return {
+      refunded: true,
+      status: 'refunded',
+      refundId: String(data.id),
+    };
+  } catch (err) {
+    console.error('Razorpay Refund Network Error:', err.message);
+    return {
+      refunded: false,
+      status: 'refund_pending',
+      refundId: null,
+      error: err.message,
+    };
+  }
+};
+

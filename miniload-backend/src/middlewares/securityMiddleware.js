@@ -39,6 +39,21 @@ const extractClientIp = (req) =>
   req.socket?.remoteAddress ||
   'unknown';
 
+const extractClientBucketKey = (req) => {
+  const ip = extractClientIp(req);
+  const authHeader = req.headers?.authorization || '';
+  const cookieHeader = req.headers?.cookie || '';
+  const sessionToken =
+    (authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '') ||
+    (cookieHeader.match(/miniload_session=([^;]+)/)?.[1] || '');
+
+  if (sessionToken && sessionToken.length >= 16) {
+    // Use last 16 chars of signed JWT signature as a stable, non-sensitive per-session bucket key
+    return `sess:${sessionToken.slice(-16)}`;
+  }
+  return `ip:${ip}`;
+};
+
 /**
  * Sliding-Window Counter Rate Limiter
  * Approximates exact sliding window using weighted overlap between previous and current windows
@@ -51,8 +66,8 @@ export const createRateLimiter = ({
   message = 'Too many requests. Please try again later.',
 } = {}) => {
   return (req, res, next) => {
-    const ip = extractClientIp(req);
-    const key = `${keyPrefix}:${ip}`;
+    const clientKey = extractClientBucketKey(req);
+    const key = `${keyPrefix}:${clientKey}`;
     const now = Date.now();
 
     rateLimitStats.totalRequests += 1;

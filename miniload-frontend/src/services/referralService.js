@@ -1,3 +1,4 @@
+import { apiFetch } from '../utils/errorMessages';
 import { getApiUrl } from './config';
 import { buildAuthHeaders } from './sessionStore';
 
@@ -17,7 +18,7 @@ const parseResponse = async (res, fallbackMessage) => {
 };
 
 export const fetchMyReferrals = async () => {
-  const res = await fetch(`${API_URL}/me`, {
+  const res = await apiFetch(`${API_URL}/me`, {
     method: 'GET',
     headers: getAuthHeaders(),
   });
@@ -25,7 +26,7 @@ export const fetchMyReferrals = async () => {
 };
 
 export const applyReferralCode = async (referralCode) => {
-  const res = await fetch(`${API_URL}/apply`, {
+  const res = await apiFetch(`${API_URL}/apply`, {
     method: 'POST',
     headers: getAuthHeaders(),
     body: JSON.stringify({ referralCode }),

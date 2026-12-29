@@ -42,33 +42,14 @@ export const batchLoadUsersByIds = async (ids) => {
   const start = performance.now();
   const userMap = new Map();
 
-  if (process.env.DATABASE_URL) {
-    const res = await pool.query(
-      `SELECT id, name, role, is_verified, verification_status
-       FROM users
-       WHERE id = ANY($1::int[])`,
-      [uniqueIds]
-    );
-    for (const row of res.rows) {
-      userMap.set(Number(row.id), row);
-    }
-  } else {
-    // Compatible with in-memory mock DB while preserving batched contract
-    const rows = await Promise.all(
-      uniqueIds.map((uid) => pool.query('SELECT id, name, role, is_verified FROM users WHERE id = $1', [uid]))
-    );
-    for (const r of rows) {
-      if (r.rows[0]) {
-        const u = r.rows[0];
-        userMap.set(Number(u.id), {
-          id: u.id,
-          name: u.name,
-          role: u.role,
-          is_verified: u.is_verified,
-          verification_status: u.verification_status,
-        });
-      }
-    }
+  const res = await pool.query(
+    `SELECT id, name, role, is_verified, verification_status
+     FROM users
+     WHERE id = ANY($1::int[])`,
+    [uniqueIds]
+  );
+  for (const row of res.rows) {
+    userMap.set(Number(row.id), row);
   }
 
   const durationMs = performance.now() - start;
@@ -192,9 +173,9 @@ export const runNPlusOneBenchmark = async (sampleSize = 12) => {
 };
 
 export const getDbOptimizationSnapshot = () => {
-  const isLivePostgres = Boolean(process.env.DATABASE_URL);
+  const isLivePostgres = Boolean(process.env.SQL_HOST);
   return {
-    engine: isLivePostgres ? 'PostgreSQL (Neon Pooled)' : 'In-Memory Mock Pool (PostgreSQL Wire Compatible)',
+    engine: isLivePostgres ? 'PostgreSQL (Cloud SQL Pooled)' : 'PostgreSQL (Not Configured)',
     poolConfig: {
       maxConnections: 20,
       idleTimeoutMillis: 30000,

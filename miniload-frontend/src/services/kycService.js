@@ -1,3 +1,4 @@
+import { apiFetch } from '../utils/errorMessages';
 import { getApiUrl } from './config';
 import { buildAuthHeaders, getAccessToken } from './sessionStore';
 
@@ -15,7 +16,7 @@ const authHeaders = () => {
 };
 
 export const getMyKycStatus = async () => {
-  const res = await fetch(`${API_BASE_URL}/me`, {
+  const res = await apiFetch(`${API_BASE_URL}/me`, {
     method: 'GET',
     headers: authHeaders(),
   });
@@ -29,7 +30,7 @@ export const getMyKycStatus = async () => {
 };
 
 export const submitDriverKyc = async (payload) => {
-  const res = await fetch(`${API_BASE_URL}/submit`, {
+  const res = await apiFetch(`${API_BASE_URL}/submit`, {
     method: 'POST',
     headers: authHeaders(),
     body: JSON.stringify(payload),

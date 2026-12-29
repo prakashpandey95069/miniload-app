@@ -1,3 +1,4 @@
+import { apiFetch } from '../utils/errorMessages';
 import { getApiUrl } from './config';
 import { buildAuthHeaders, getAccessToken } from './sessionStore';
 
@@ -15,7 +16,7 @@ const authHeaders = () => {
 };
 
 export const getPaymentConfig = async () => {
-  const res = await fetch(`${API_BASE_URL}/config`, {
+  const res = await apiFetch(`${API_BASE_URL}/config`, {
     method: 'GET',
     headers: authHeaders(),
   });
@@ -29,7 +30,7 @@ export const getPaymentConfig = async () => {
 };
 
 export const createRazorpayOrder = async (bookingId) => {
-  const res = await fetch(`${API_BASE_URL}/create-order`, {
+  const res = await apiFetch(`${API_BASE_URL}/create-order`, {
     method: 'POST',
     headers: authHeaders(),
     body: JSON.stringify({ bookingId }),
@@ -49,7 +50,7 @@ export const verifyRazorpayPayment = async ({
   razorpay_payment_id,
   razorpay_signature,
 }) => {
-  const res = await fetch(`${API_BASE_URL}/verify-razorpay`, {
+  const res = await apiFetch(`${API_BASE_URL}/verify-razorpay`, {
     method: 'POST',
     headers: authHeaders(),
     body: JSON.stringify({
@@ -69,7 +70,7 @@ export const verifyRazorpayPayment = async ({
 };
 
 export const submitUpiReference = async (bookingId, utrReference) => {
-  const res = await fetch(`${API_BASE_URL}/submit-upi-reference`, {
+  const res = await apiFetch(`${API_BASE_URL}/submit-upi-reference`, {
     method: 'POST',
     headers: authHeaders(),
     body: JSON.stringify({ bookingId, utrReference }),

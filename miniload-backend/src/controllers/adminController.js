@@ -135,14 +135,35 @@ export const assignDriverByAdminHandler = async (req, res) => {
       });
     }
 
+    const maskedPhone = driver.phone
+      ? `••••••${String(driver.phone).replace(/\D/g, '').slice(-2)}`
+      : null;
+
     const io = req.app.get('io');
     if (io) {
       io.to('drivers').emit('booking-taken', { bookingId: booking.id });
       io.to(`user-${booking.customer_id}`).emit('booking-accepted', {
         ...booking,
         driver: {
+          id: driver.id,
+          name: driver.name,
+          phone: null,
+          masked_phone: maskedPhone,
+          contact_unlocked: false,
+          latitude: driver.latitude ?? null,
+          longitude: driver.longitude ?? null,
+        },
+      });
+      io.to('admins').emit('booking-accepted', {
+        ...booking,
+        driver: {
+          id: driver.id,
           name: driver.name,
           phone: driver.phone,
+          masked_phone: maskedPhone,
+          contact_unlocked: true,
+          latitude: driver.latitude ?? null,
+          longitude: driver.longitude ?? null,
         },
       });
     }

@@ -1,3 +1,4 @@
+import { apiFetch } from '../utils/errorMessages';
 import { getApiUrl } from './config';
 import { buildAuthHeaders, getAccessToken } from './sessionStore';
 
@@ -16,7 +17,7 @@ const authHeaders = () => {
 export const getSavedAddresses = async () => {
   if (!getAccessToken()) return [];
 
-  const res = await fetch(ADDRESS_API_URL, {
+  const res = await apiFetch(ADDRESS_API_URL, {
     method: 'GET',
     headers: authHeaders(),
   });
@@ -29,7 +30,7 @@ export const getSavedAddresses = async () => {
 };
 
 export const createSavedAddress = async (payload) => {
-  const res = await fetch(ADDRESS_API_URL, {
+  const res = await apiFetch(ADDRESS_API_URL, {
     method: 'POST',
     headers: authHeaders(),
     body: JSON.stringify(payload),
@@ -43,7 +44,7 @@ export const createSavedAddress = async (payload) => {
 };
 
 export const updateSavedAddress = async (id, payload) => {
-  const res = await fetch(`${ADDRESS_API_URL}/${id}`, {
+  const res = await apiFetch(`${ADDRESS_API_URL}/${id}`, {
     method: 'PUT',
     headers: authHeaders(),
     body: JSON.stringify(payload),
@@ -57,7 +58,7 @@ export const updateSavedAddress = async (id, payload) => {
 };
 
 export const deleteSavedAddress = async (id) => {
-  const res = await fetch(`${ADDRESS_API_URL}/${id}`, {
+  const res = await apiFetch(`${ADDRESS_API_URL}/${id}`, {
     method: 'DELETE',
     headers: authHeaders(),
   });

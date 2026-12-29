@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import {
   createUser,
+  createAdminUser,
   findUserByEmail,
   findUserByPhone,
   findUserById,
@@ -41,9 +42,11 @@ const MAX_RESET_OTP_ATTEMPTS = 5;
 // Pre-computed dummy hash used to keep failed login timing consistent when user does not exist
 const DUMMY_PASSWORD_HASH = bcrypt.hashSync('miniload-timing-guard', 10);
 
-// Account-level brute-force lockout guard (5 consecutive failures -> 5 min cooldown)
+// Account-level brute-force lockout guard (5 consecutive failures -> 5 min cooldown; 15 min for admin registration)
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_WINDOW_MS = 5 * 60 * 1000;
+const ADMIN_LOCKOUT_WINDOW_MS = 15 * 60 * 1000;
+const MIN_ADMIN_SECRET_LENGTH = 16;
 const failedLoginTracker = new Map();
 
 setInterval(() => {
@@ -68,15 +71,15 @@ const getLockoutRemainingSeconds = (accountKey) => {
   return 0;
 };
 
-const recordFailedAttempt = (accountKey) => {
+const recordFailedAttempt = (accountKey, lockoutWindowMs = LOCKOUT_WINDOW_MS) => {
   const now = Date.now();
   const current = failedLoginTracker.get(accountKey);
   const count = current && current.expiresAt > now ? current.count + 1 : 1;
-  const lockedUntil = count >= MAX_FAILED_ATTEMPTS ? now + LOCKOUT_WINDOW_MS : 0;
+  const lockedUntil = count >= MAX_FAILED_ATTEMPTS ? now + lockoutWindowMs : 0;
   failedLoginTracker.set(accountKey, {
     count,
     lockedUntil,
-    expiresAt: now + LOCKOUT_WINDOW_MS,
+    expiresAt: now + lockoutWindowMs,
   });
   return {
     count,
@@ -97,6 +100,50 @@ const validateNewPassword = (password) => {
     return 'Password must include at least one letter and one number.';
   }
   return null;
+};
+
+// Stricter password policy for admin accounts
+const validateAdminPassword = (password) => {
+  if (typeof password !== 'string' || password.length < 12) {
+    return 'Admin password must be at least 12 characters long.';
+  }
+  if (password.length > 128) {
+    return 'Password must be 128 characters or fewer.';
+  }
+  if (
+    !/[a-z]/.test(password) ||
+    !/[A-Z]/.test(password) ||
+    !/\d/.test(password) ||
+    !/[^A-Za-z0-9]/.test(password)
+  ) {
+    return 'Admin password must include uppercase, lowercase, a number, and a special character.';
+  }
+  return null;
+};
+
+const getAdminRegistrationConfig = () => {
+  const rawSecret = (process.env.ADMIN_REGISTER_SECRET || '').trim();
+  const allowedEmails = (process.env.ADMIN_ALLOWED_EMAILS || '')
+    .split(',')
+    .map((entry) => entry.trim().toLowerCase())
+    .filter((entry) => entry && EMAIL_REGEX.test(entry));
+
+  const secretConfigured = rawSecret.length >= MIN_ADMIN_SECRET_LENGTH;
+  return {
+    enabled: secretConfigured,
+    secretMisconfigured: rawSecret.length > 0 && !secretConfigured,
+    configuredSecret: secretConfigured ? rawSecret : '',
+    allowedEmails,
+  };
+};
+
+const timingSafeSecretEqual = (provided, expected) => {
+  if (typeof provided !== 'string' || typeof expected !== 'string' || !expected) {
+    return false;
+  }
+  const providedDigest = crypto.createHash('sha256').update(provided, 'utf8').digest();
+  const expectedDigest = crypto.createHash('sha256').update(expected, 'utf8').digest();
+  return crypto.timingSafeEqual(providedDigest, expectedDigest);
 };
 
 const isSecureRequest = (req) => {
@@ -322,6 +369,125 @@ export const registerUser = async (req, res) => {
   } catch (error) {
     console.error('Register Error:', error);
     res.status(500).json({ message: 'Server error during registration' });
+  }
+};
+
+// 1B. ADMIN REGISTRATION STATUS (NEVER EXPOSES SECRET OR ALLOWLIST)
+export const getAdminRegistrationStatus = (req, res) => {
+  const config = getAdminRegistrationConfig();
+  return res.status(200).json({
+    enabled: config.enabled,
+    emailRestricted: config.allowedEmails.length > 0,
+  });
+};
+
+// 1C. REGISTER ADMIN USER (STRICTLY GATED BY SERVER ENV VARS + CONSTANT-TIME SECRET CHECK)
+export const registerAdminUser = async (req, res) => {
+  const config = getAdminRegistrationConfig();
+  if (!config.enabled) {
+    return res.status(503).json({
+      message: 'Admin registration is currently disabled on this server.',
+    });
+  }
+
+  const clientIp = req.ip || req.socket?.remoteAddress || 'unknown';
+  const lockoutKey = `admin-reg:${clientIp}`;
+  const lockedSeconds = getLockoutRemainingSeconds(lockoutKey);
+  if (lockedSeconds > 0) {
+    const mins = Math.ceil(lockedSeconds / 60);
+    res.setHeader('Retry-After', String(lockedSeconds));
+    return res.status(429).json({
+      message: `Too many invalid admin registration attempts. Please wait ${mins} ${mins === 1 ? 'minute' : 'minutes'} and try again.`,
+      retryAfterSeconds: lockedSeconds,
+    });
+  }
+
+  const { name, email, phone, password, adminSecret } = req.body || {};
+
+  if (
+    typeof name !== 'string' ||
+    typeof email !== 'string' ||
+    typeof password !== 'string' ||
+    typeof adminSecret !== 'string' ||
+    !name.trim() ||
+    !email.trim() ||
+    !password ||
+    !adminSecret.trim()
+  ) {
+    return res.status(400).json({
+      message: 'Please provide name, email, password, and the admin registration secret.',
+    });
+  }
+
+  // Verify secret BEFORE checking email allowlist or database to prevent account/allowlist probing
+  if (!timingSafeSecretEqual(adminSecret.trim(), config.configuredSecret)) {
+    const attemptState = recordFailedAttempt(lockoutKey, ADMIN_LOCKOUT_WINDOW_MS);
+    if (attemptState.lockedSeconds > 0) {
+      res.setHeader('Retry-After', String(attemptState.lockedSeconds));
+      return res.status(429).json({
+        message: 'Too many invalid admin registration attempts. Please try again in 15 minutes.',
+        retryAfterSeconds: attemptState.lockedSeconds,
+      });
+    }
+    return res.status(403).json({
+      message: 'Invalid admin registration credentials.',
+    });
+  }
+
+  const normalizedEmail = email.trim().toLowerCase();
+  if (!EMAIL_REGEX.test(normalizedEmail)) {
+    return res.status(400).json({ message: 'Please provide a valid email address.' });
+  }
+
+  if (config.allowedEmails.length > 0 && !config.allowedEmails.includes(normalizedEmail)) {
+    recordFailedAttempt(lockoutKey, ADMIN_LOCKOUT_WINDOW_MS);
+    return res.status(403).json({
+      message: 'This email address is not authorized for admin registration.',
+    });
+  }
+
+  const passwordIssue = validateAdminPassword(password);
+  if (passwordIssue) {
+    return res.status(400).json({ message: passwordIssue });
+  }
+
+  const cleanName = name.trim().slice(0, 100);
+  const cleanPhone = typeof phone === 'string' && phone.trim() ? phone.trim().slice(0, 20) : null;
+
+  try {
+    const existingUser = await findUserByEmail(normalizedEmail);
+    if (existingUser) {
+      return res.status(400).json({ message: 'An account with this email already exists.' });
+    }
+
+    const salt = await bcrypt.genSalt(12);
+    const hashedPassword = await bcrypt.hash(password, salt);
+
+    const adminUser = await createAdminUser(
+      cleanName,
+      normalizedEmail,
+      hashedPassword,
+      cleanPhone
+    );
+
+    await ensureUserReferralCode(adminUser.id).catch(() => null);
+    failedLoginTracker.delete(lockoutKey);
+
+    return res.status(201).json({
+      message: 'Admin account created successfully. Please sign in with your new credentials.',
+      user: {
+        id: adminUser.id,
+        name: adminUser.name,
+        email: adminUser.email,
+        phone: adminUser.phone || null,
+        role: adminUser.role,
+        is_verified: Boolean(adminUser.is_verified),
+        verification_status: adminUser.verification_status || 'approved',
+      },
+    });
+  } catch (error) {
+    console.error('Admin Register Error:', error);
+    return res.status(500).json({ message: 'Server error during admin registration.' });
   }
 };
 

@@ -1,3 +1,4 @@
+import { apiFetch } from '../utils/errorMessages';
 import { io } from 'socket.io-client';
 import { getApiUrl, getSocketUrl } from './config';
 import { getAccessToken } from './sessionStore';
@@ -11,7 +12,7 @@ const authHeaders = () => {
 };
 
 const jsonRequest = async (url, options = {}) => {
-  const res = await fetch(url, {
+  const res = await apiFetch(url, {
     credentials: 'include',
     ...options,
     headers: {
@@ -44,7 +45,7 @@ export const updateLoadBalancerConfig = (payload) =>
   });
 
 export const probeRateLimiter = async () => {
-  const res = await fetch(`${SYSTEM_API}/ratelimit/probe`, {
+  const res = await apiFetch(`${SYSTEM_API}/ratelimit/probe`, {
     method: 'POST',
     credentials: 'include',
   });
@@ -100,7 +101,7 @@ export const fetchInfraArtifacts = async () => {
 };
 
 export const executeGraphQL = async ({ query, variables = {}, operationName }) => {
-  const res = await fetch(GRAPHQL_API, {
+  const res = await apiFetch(GRAPHQL_API, {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -114,7 +115,7 @@ export const executeGraphQL = async ({ query, variables = {}, operationName }) =
 };
 
 export const fetchGraphQLSdl = async () => {
-  const res = await fetch(`${GRAPHQL_API}/sdl`, { credentials: 'include' });
+  const res = await apiFetch(`${GRAPHQL_API}/sdl`, { credentials: 'include' });
   if (!res.ok) throw new Error('Failed to load GraphQL SDL');
   return res.text();
 };

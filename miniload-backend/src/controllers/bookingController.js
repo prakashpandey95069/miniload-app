@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import {
   calculateDistanceKm,
   calculateMultiStopDistanceKm,
+  calculateStraightDistanceKm,
   getVehicleOptionsWithFare,
 } from '../utils/vehicleMatching.js';
 import {
@@ -20,6 +21,7 @@ import {
   getDriverCompletedTripsCount,
   getNearestVerifiedDrivers,
   markBookingPaymentPaid,
+  updateBookingRefundStatus,
   setBookingShareToken,
   clearBookingShareToken,
   getBookingByShareToken,
@@ -27,9 +29,19 @@ import {
   getAdminUserIds,
   getDriverShiftGoal,
   upsertDriverShiftGoal,
+  incrementOtpFailedAttempts,
+  recordBookingCancellationMeta,
+  releaseBookingByDriver,
 } from '../models/bookingModel.js';
-import { findUserById } from '../models/userModel.js';
+import {
+  findUserById,
+  addUserPendingPenalty,
+  getUserPendingPenalty,
+  consumeUserPendingPenalty,
+} from '../models/userModel.js';
+import { DRIVER_SHARE_RATE } from '../models/payoutModel.js';
 import { getDriverKycByDriverId } from '../models/kycModel.js';
+import { refundRazorpayPayment } from './paymentController.js';
 import {
   getDriverRatingSummary,
   getRecentDriverReviews,
@@ -117,7 +129,8 @@ const areValidCoordinates = (lat1, lng1, lat2, lng2) => {
 };
 
 const MAX_INTERMEDIATE_STOPS = 3;
-const DRIVER_COMMISSION_RATE = 0.8;
+const DRIVER_COMMISSION_RATE = DRIVER_SHARE_RATE; // 0.85 (unified with payoutModel 15% platform fee)
+const MAX_OTP_FAILED_ATTEMPTS = 5;
 
 const isValidCoordinatePair = (lat, lng) =>
   Number.isFinite(lat) &&
@@ -199,7 +212,93 @@ const parseBookingStops = (raw) => {
   return [];
 };
 
-export const estimateFare = (req, res) => {
+const MAX_HANDOVER_DISTANCE_KM = 2.0;
+const UPI_UTR_REGEX = /^[A-Za-z0-9]{10,24}$/;
+
+const computeRoadDistanceWithFallback = async (
+  pickupLat,
+  pickupLng,
+  dropLat,
+  dropLng,
+  stops = []
+) => {
+  const fallbackKm =
+    stops.length > 0
+      ? calculateMultiStopDistanceKm([
+          { lat: pickupLat, lng: pickupLng },
+          ...stops.map((s) => ({ lat: s.lat, lng: s.lng })),
+          { lat: dropLat, lng: dropLng },
+        ])
+      : calculateDistanceKm(pickupLat, pickupLng, dropLat, dropLng);
+
+  const apiKey = (
+    process.env.GOOGLE_MAPS_API_KEY ||
+    process.env.VITE_GOOGLE_MAPS_API_KEY ||
+    ''
+  ).trim();
+  if (!apiKey) {
+    return { distanceKm: fallbackKm, source: 'estimated_road', tollCharge: 0 };
+  }
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
+    const body = {
+      origin: { location: { latLng: { latitude: pickupLat, longitude: pickupLng } } },
+      destination: { location: { latLng: { latitude: dropLat, longitude: dropLng } } },
+      travelMode: 'DRIVE',
+      routingPreference: 'TRAFFIC_AWARE',
+      extraComputations: ['TOLLS'],
+      languageCode: 'en-IN',
+      units: 'METRIC',
+    };
+    if (stops.length > 0) {
+      body.intermediates = stops.map((s) => ({
+        location: { latLng: { latitude: s.lat, longitude: s.lng } },
+      }));
+    }
+
+    const res = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Goog-Api-Key': apiKey,
+        'X-Goog-FieldMask': 'routes.distanceMeters,routes.travelAdvisory.tollInfo',
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+
+    if (!res.ok) {
+      return { distanceKm: fallbackKm, source: 'estimated_road', tollCharge: 0 };
+    }
+    const payload = await res.json().catch(() => ({}));
+    const route = payload?.routes?.[0];
+    const meters = Number(route?.distanceMeters);
+    if (!Number.isFinite(meters) || meters <= 0) {
+      return { distanceKm: fallbackKm, source: 'estimated_road', tollCharge: 0 };
+    }
+
+    const estimatedPrice = route?.travelAdvisory?.tollInfo?.estimatedPrice?.[0];
+    const tollUnits = Number(estimatedPrice?.units) || 0;
+    const tollNanos = Number(estimatedPrice?.nanos) || 0;
+    const tollCharge =
+      estimatedPrice?.currencyCode === 'INR'
+        ? Math.max(0, Math.round(tollUnits + tollNanos / 1e9))
+        : 0;
+
+    return {
+      distanceKm: Math.max(1, Number((meters / 1000).toFixed(1))),
+      source: 'google_routes_v2',
+      tollCharge,
+    };
+  } catch {
+    return { distanceKm: fallbackKm, source: 'estimated_road', tollCharge: 0 };
+  }
+};
+
+export const estimateFare = async (req, res) => {
   const {
     approxWeight,
     isFragile,
@@ -208,6 +307,7 @@ export const estimateFare = (req, res) => {
     dropLat,
     dropLng,
     stops: rawStops,
+    loadingHelp = false,
   } = req.body || {};
 
   if (approxWeight === undefined || approxWeight === null) {
@@ -225,6 +325,9 @@ export const estimateFare = (req, res) => {
   }
 
   let distanceKm = null;
+  let distanceSource = 'estimated_road';
+  let tollCharge = 0;
+
   const hasAnyCoord =
     pickupLat !== undefined ||
     pickupLng !== undefined ||
@@ -241,30 +344,27 @@ export const estimateFare = (req, res) => {
       return res.status(400).json({ message: 'Invalid pickup or drop coordinates' });
     }
 
-    if (stops.length > 0) {
-      const routePoints = [
-        { lat: pLat, lng: pLng },
-        ...stops.map((s) => ({ lat: s.lat, lng: s.lng })),
-        { lat: dLat, lng: dLng },
-      ];
-      distanceKm = calculateMultiStopDistanceKm(routePoints);
-    } else {
-      distanceKm = calculateDistanceKm(pLat, pLng, dLat, dLng);
-    }
+    const road = await computeRoadDistanceWithFallback(pLat, pLng, dLat, dLng, stops);
+    distanceKm = road.distanceKm;
+    distanceSource = road.source;
+    tollCharge = road.tollCharge;
   }
 
   const vehicleOptions = getVehicleOptionsWithFare(
     weight,
     Boolean(isFragile),
     distanceKm,
-    stops.length
+    stops.length,
+    { loadingHelp: Boolean(loadingHelp), tollCharge }
   );
 
-  res.status(200).json({
+  return res.status(200).json({
     message: vehicleOptions.length
       ? 'Vehicle options fetched successfully'
       : 'No suitable vehicle found',
     distanceKm: vehicleOptions[0]?.distanceKm ?? distanceKm,
+    distanceSource,
+    tollCharge,
     stopCount: stops.length,
     vehicles: vehicleOptions,
   });
@@ -377,25 +477,24 @@ export const createNewBooking = async (req, res) => {
   // DISTANCE + VEHICLE VALIDATION (SERVER-SIDE FARE)
   // --------------------------------------------------
 
-  const distanceKm =
-    stops.length > 0
-      ? calculateMultiStopDistanceKm([
-          { lat: pickupLatitude, lng: pickupLongitude },
-          ...stops.map((s) => ({ lat: s.lat, lng: s.lng })),
-          { lat: dropLatitude, lng: dropLongitude },
-        ])
-      : calculateDistanceKm(
-          pickupLatitude,
-          pickupLongitude,
-          dropLatitude,
-          dropLongitude
-        );
+  const road = await computeRoadDistanceWithFallback(
+    pickupLatitude,
+    pickupLongitude,
+    dropLatitude,
+    dropLongitude,
+    stops
+  );
+  const distanceKm = road.distanceKm;
+  const distanceSource = road.source;
+  const tollCharge = road.tollCharge;
+  const loadingHelpRequested = Boolean(req.body?.loadingHelp);
 
   const validOptions = getVehicleOptionsWithFare(
     weight,
     fragile,
     distanceKm,
-    stops.length
+    stops.length,
+    { loadingHelp: loadingHelpRequested, tollCharge }
   );
 
   const selectedVehicle =
@@ -411,6 +510,7 @@ export const createNewBooking = async (req, res) => {
   }
 
   let referralDiscountApplied = 0;
+  let penaltyAppliedInr = 0;
 
   try {
     // ------------------------------------------------
@@ -431,6 +531,19 @@ export const createNewBooking = async (req, res) => {
           referralDiscountApplied = requestedDiscount;
           finalFare = selectedVehicle.estimatedFare - referralDiscountApplied;
         }
+      }
+    }
+
+    // ------------------------------------------------
+    // APPLY ANY PENDING LATE-CANCELLATION PENALTY
+    // ------------------------------------------------
+
+    const pendingPenalty = await getUserPendingPenalty(customerId);
+    if (pendingPenalty > 0) {
+      const consumed = await consumeUserPendingPenalty(customerId, pendingPenalty);
+      if (consumed) {
+        penaltyAppliedInr = pendingPenalty;
+        finalFare += penaltyAppliedInr;
       }
     }
 
@@ -464,8 +577,13 @@ export const createNewBooking = async (req, res) => {
       pickupOtp: generateHandoverOtp(),
       deliveryOtp: generateHandoverOtp(),
       referralDiscount: referralDiscountApplied,
+      penaltyAppliedInr,
       scheduledAt,
       stops,
+      distanceSource,
+      nightSurge: selectedVehicle.fareBreakdown?.nightSurge || 0,
+      loadingHelpFee: selectedVehicle.fareBreakdown?.loadingHelpFee || 0,
+      tollCharge,
     });
 
     // ------------------------------------------------
@@ -480,14 +598,15 @@ export const createNewBooking = async (req, res) => {
       );
     } else {
       // ----------------------------------------------
-      // FIND NEAREST VERIFIED DRIVERS
+      // FIND NEAREST VERIFIED DRIVERS (MATCHING VEHICLE TYPE)
       // ----------------------------------------------
 
       const nearbyDrivers =
         await getNearestVerifiedDrivers(
           pickupLatitude,
           pickupLongitude,
-          5
+          5,
+          selectedVehicle.type
         );
 
       console.log(
@@ -535,14 +654,19 @@ export const createNewBooking = async (req, res) => {
 
     return res.status(201).json({
       message:
-        'Booking created successfully',
-
+        penaltyAppliedInr > 0
+          ? `Booking created successfully (includes ₹${penaltyAppliedInr} pending late-cancellation fee).`
+          : 'Booking created successfully',
+      penaltyAppliedInr,
       booking,
     });
 
   } catch (error) {
     if (referralDiscountApplied > 0) {
       await refundUserReferralCredits(customerId, referralDiscountApplied).catch(() => {});
+    }
+    if (penaltyAppliedInr > 0) {
+      await addUserPendingPenalty(customerId, penaltyAppliedInr).catch(() => {});
     }
 
     console.error(
@@ -732,7 +856,8 @@ export const getBookingDriverProfile = async (req, res) => {
 };
 export const getAvailableBookingsForDrivers = async (req, res) => {
   try {
-    const bookings = await getAvailableBookings();
+    const kyc = await getDriverKycByDriverId(req.user.id).catch(() => null);
+    const bookings = await getAvailableBookings(kyc?.vehicle_type || null);
     res.status(200).json({
       bookings: bookings.map(sanitizeBookingForDriver),
     });
@@ -746,16 +871,18 @@ export const acceptBooking = async (req, res) => {
   try {
     const bookingId = req.params.id;
     const driverId = req.user.id;
+    const kyc = await getDriverKycByDriverId(driverId).catch(() => null);
 
     const booking = await assignDriverToBooking(
       bookingId,
-      driverId
+      driverId,
+      kyc?.vehicle_type || null
     );
 
     if (!booking) {
       return res.status(409).json({
         message:
-          'Ride is no longer available or you already have an active ride.',
+          'Ride is no longer available, does not match your registered vehicle type, or you already have an active ride.',
       });
     }
 
@@ -887,6 +1014,13 @@ export const updateStatus = async (req, res) => {
         : existingBooking.delivery_otp;
 
     if (expectedOtp) {
+      if (Number(existingBooking.otp_failed_attempts) >= MAX_OTP_FAILED_ATTEMPTS) {
+        return res.status(429).json({
+          message:
+            'Too many invalid OTP attempts. Handover verification is temporarily locked. Please contact MiniLoad support.',
+        });
+      }
+
       if (typeof otp !== 'string' || !/^\d{4}$/.test(otp.trim())) {
         return res.status(400).json({
           message:
@@ -897,11 +1031,50 @@ export const updateStatus = async (req, res) => {
       }
 
       if (!verifyOtpConstantTime(expectedOtp, otp)) {
+        const failedCount = await incrementOtpFailedAttempts(bookingId).catch(() => 1);
+        const remaining = Math.max(0, MAX_OTP_FAILED_ATTEMPTS - failedCount);
+        if (remaining === 0) {
+          return res.status(429).json({
+            message:
+              'Maximum OTP attempts reached. Verification is locked. Please contact MiniLoad support.',
+          });
+        }
         return res.status(400).json({
           message:
             status === 'picked_up'
-              ? 'Invalid Pickup OTP. Please confirm the 4-digit code with the customer.'
-              : 'Invalid Delivery OTP. Please confirm the 4-digit code with the customer.',
+              ? `Invalid Pickup OTP (${remaining} attempt${remaining === 1 ? '' : 's'} remaining). Confirm the 4-digit code with the customer.`
+              : `Invalid Delivery OTP (${remaining} attempt${remaining === 1 ? '' : 's'} remaining). Confirm the 4-digit code with the customer.`,
+        });
+      }
+    }
+
+    // Optional GPS proximity verification when driver coordinates are provided
+    const reqDriverLat = req.body?.driverLat !== undefined ? Number(req.body.driverLat) : null;
+    const reqDriverLng = req.body?.driverLng !== undefined ? Number(req.body.driverLng) : null;
+    if (
+      Number.isFinite(reqDriverLat) &&
+      Number.isFinite(reqDriverLng) &&
+      isValidCoordinatePair(reqDriverLat, reqDriverLng)
+    ) {
+      const targetLat =
+        status === 'picked_up'
+          ? Number(existingBooking.pickup_lat)
+          : Number(existingBooking.drop_lat);
+      const targetLng =
+        status === 'picked_up'
+          ? Number(existingBooking.pickup_lng)
+          : Number(existingBooking.drop_lng);
+      const distKm = calculateStraightDistanceKm(
+        reqDriverLat,
+        reqDriverLng,
+        targetLat,
+        targetLng
+      );
+      if (distKm !== null && distKm > MAX_HANDOVER_DISTANCE_KM) {
+        return res.status(400).json({
+          message: `You appear to be ${distKm.toFixed(1)} km away from the ${
+            status === 'picked_up' ? 'pickup' : 'drop'
+          } point. Please reach within ${MAX_HANDOVER_DISTANCE_KM} km before verifying OTP.`,
         });
       }
     }
@@ -1013,6 +1186,54 @@ export const cancelBooking = async (req, res) => {
     }
 
     const lateCancelFee = wasAcceptedByDriver ? POST_ACCEPT_LATE_CANCEL_FEE : 0;
+    const cancelReason =
+      typeof req.body?.reason === 'string' && req.body.reason.trim()
+        ? req.body.reason.trim().slice(0, 300)
+        : null;
+
+    if (lateCancelFee > 0) {
+      await addUserPendingPenalty(booking.customer_id, lateCancelFee).catch(() => {});
+    }
+
+    // Automatic Razorpay refund when cancelling an online-paid booking
+    let refundResult = null;
+    if (
+      booking.payment_status === 'paid' &&
+      booking.payment_method === 'online' &&
+      booking.payment_transaction_id
+    ) {
+      const fareInr = Math.max(0, Math.round(Number(booking.estimated_fare) || 0));
+      const refundAmountInr = Math.max(0, fareInr - lateCancelFee);
+      if (refundAmountInr > 0) {
+        refundResult = await refundRazorpayPayment({
+          paymentId: booking.payment_transaction_id,
+          amountPaise: refundAmountInr * 100,
+          bookingId: booking.id,
+          reason: cancelReason || 'Booking cancelled',
+        });
+        const updatedRefundBooking = await updateBookingRefundStatus(booking.id, {
+          paymentStatus: refundResult.status,
+          refundId: refundResult.refundId,
+          refundAmountInr,
+        }).catch(() => null);
+        if (updatedRefundBooking) {
+          booking.payment_status = updatedRefundBooking.payment_status;
+          booking.refund_id = updatedRefundBooking.refund_id;
+          booking.refund_amount_inr = updatedRefundBooking.refund_amount_inr;
+        }
+      }
+    }
+
+    const metaUpdated = await recordBookingCancellationMeta(booking.id, {
+      lateCancelFee,
+      cancelledByRole: req.user.role,
+      cancelReason,
+    }).catch(() => null);
+    if (metaUpdated) {
+      booking.late_cancel_fee = metaUpdated.late_cancel_fee;
+      booking.cancelled_by_role = metaUpdated.cancelled_by_role;
+      booking.cancel_reason = metaUpdated.cancel_reason;
+    }
 
     const io = req.app.get('io');
     if (io) {
@@ -1089,6 +1310,72 @@ export const cancelBooking = async (req, res) => {
   }
 };
 
+export const driverCancelBooking = async (req, res) => {
+  const bookingId = req.params.id;
+  const driverId = req.user.id;
+  const cancelReason =
+    typeof req.body?.reason === 'string' && req.body.reason.trim()
+      ? req.body.reason.trim().slice(0, 300)
+      : 'Released by assigned driver';
+
+  try {
+    const released = await releaseBookingByDriver(bookingId, driverId, cancelReason);
+    if (!released) {
+      return res.status(409).json({
+        message: 'Only your accepted bookings before pickup can be released.',
+      });
+    }
+
+    const driverSafeBooking = sanitizeBookingForDriver(released);
+    const io = req.app.get('io');
+
+    if (io) {
+      io.to(`user-${released.customer_id}`).emit('booking-status-updated', {
+        ...released,
+        driver: null,
+      });
+      io.to('admins').emit('booking-status-updated', {
+        ...released,
+        driver: null,
+      });
+      io.to('drivers').emit('new-booking', driverSafeBooking);
+    }
+
+    void dispatchNotification({
+      io,
+      userId: released.customer_id,
+      bookingId: released.id,
+      eventType: 'booking_cancelled',
+      title: `Reassigning driver — Booking #${released.id}`,
+      body: 'Your previous driver released this trip. Your booking is back in the live queue for the next nearby partner.',
+      targetUrl: `/tracking/${released.id}`,
+    });
+
+    const adminIds = await getAdminUserIds().catch(() => []);
+    for (const adminId of adminIds) {
+      void dispatchNotification({
+        io,
+        userId: adminId,
+        bookingId: released.id,
+        eventType: 'booking_cancelled',
+        title: `Driver released Booking #${released.id}`,
+        body: `Driver #${driverId} released accepted trip (${cancelReason}). Returned to pending queue.`,
+        targetUrl: '/dashboard/admin',
+      });
+    }
+
+    return res.status(200).json({
+      message: 'Trip released back to the available booking queue.',
+      booking: driverSafeBooking,
+    });
+  } catch (error) {
+    console.error('Driver Cancel Booking Error:', error);
+    return res.status(500).json({
+      message: 'Server error releasing booking',
+    });
+  }
+};
+
 export const getMyDriverBookings = async (req, res) => {
   try {
     const bookings = await getBookingsByDriver(req.user.id);
@@ -1141,23 +1428,42 @@ export const markPaymentPaid = async (
 
     const {
       paymentMethod,
+      utrReference,
     } = req.body || {};
 
-    // ----------------------------------------------
-    // VALIDATE PAYMENT METHOD
-    // ----------------------------------------------
-
-    if (
-      ![
-        'cash',
-        'upi',
-        'online',
-      ].includes(paymentMethod)
-    ) {
+    // Drivers can only confirm Cash or UPI receipt — Online Razorpay payments
+    // are strictly verified server-side via Razorpay signature/webhook.
+    if (!['cash', 'upi'].includes(paymentMethod)) {
       return res.status(400).json({
         message:
-          'Invalid payment method. Use cash, upi or online.',
+          paymentMethod === 'online'
+            ? 'Online Razorpay payments are verified automatically by the payment gateway and cannot be marked manually.'
+            : 'Invalid payment method. Use cash or upi.',
       });
+    }
+
+    const existingBooking = await getBookingForDriverAction(bookingId, driverId);
+    if (!existingBooking) {
+      return res.status(404).json({
+        message: 'Booking not found or not assigned to you.',
+      });
+    }
+
+    let proofReference = null;
+    if (paymentMethod === 'upi') {
+      const candidateUtr =
+        typeof utrReference === 'string' && utrReference.trim()
+          ? utrReference.trim().toUpperCase()
+          : String(existingBooking.payment_reference || '').trim().toUpperCase();
+      if (!candidateUtr || !UPI_UTR_REGEX.test(candidateUtr)) {
+        return res.status(400).json({
+          message:
+            'Please provide a valid 10–24 character UPI UTR / Transaction ID (or ask the customer to submit it first) to mark UPI payment received.',
+        });
+      }
+      proofReference = candidateUtr;
+    } else {
+      proofReference = `CASH-D${driverId}-${Date.now().toString(36).toUpperCase()}`;
     }
 
     // ----------------------------------------------
@@ -1168,7 +1474,8 @@ export const markPaymentPaid = async (
       await markBookingPaymentPaid(
         bookingId,
         driverId,
-        paymentMethod
+        paymentMethod,
+        proofReference
       );
 
     if (!booking) {

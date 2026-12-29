@@ -12,50 +12,44 @@ const FAQ_ITEMS = [
   {
     id: "choose-vehicle",
     category: "booking",
-    categoryLabel: "Booking",
     question: "How do I choose the right vehicle for my goods?",
     answer:
-      "Use Quick Book to pick directly between an E-Rickshaw Loader (up to 300 kg), Tata Ace (up to 750 kg), or Pickup 8ft Truck (up to 1,200 kg). If you are unsure, switch to Detailed Load, enter your approximate weight and whether items are fragile, and MiniLoad will automatically recommend suitable vehicles.",
+      "Use Quick Book to pick directly between an E-Rickshaw Loader (up to 300 kg), Tata Ace (up to 750 kg), or Pickup 8ft Truck (up to 1,200 kg). Unsure? Switch to Detailed Load, enter weight and fragility, and we will match the best vehicle.",
   },
   {
     id: "driver-assignment",
     category: "booking",
-    categoryLabel: "Booking",
     question: "How quickly is a driver assigned after I confirm?",
     answer:
-      "As soon as you confirm a booking, your trip request is dispatched to the nearest verified drivers around your pickup location. Once a driver accepts, their name, phone number, and live GPS location appear immediately on your tracking screen.",
+      "Your request goes instantly to nearby verified drivers. Once accepted, you see the driver's name, masked contact, and live GPS location on your tracking screen.",
   },
   {
     id: "fare-calculation",
     category: "pricing",
-    categoryLabel: "Pricing",
     question: "How is my delivery fare calculated?",
     answer:
-      "Fares are shown upfront before you confirm based on vehicle class and load weight—starting at ₹150 for E-Rickshaw Loaders, ₹250 for Tata Ace, and ₹400 for 8ft Pickups. Adding fragile handling includes a flat ₹50 care surcharge with no surprise fees at drop-off.",
+      "Fares are shown upfront before you confirm—starting at ₹150 for E-Rickshaw Loaders, ₹250 for Tata Ace, and ₹400 for 8ft Pickups. Extra stops are ₹40 each and fragile handling adds a flat ₹50 care fee.",
   },
   {
     id: "payment-methods",
     category: "pricing",
-    categoryLabel: "Pricing",
     question: "What payment methods can I use?",
     answer:
-      "You pay once your goods arrive at the drop-off location. Drivers accept Cash, instant UPI QR scan, and online payments, and your payment receipt updates live in your booking history.",
+      "Pay when your goods arrive via Cash, instant UPI QR scan, or online payment. Your receipt updates automatically in Booking History.",
   },
   {
     id: "driver-verification",
     category: "safety",
-    categoryLabel: "Safety",
     question: "Are MiniLoad drivers verified before taking trips?",
     answer:
-      "Yes. Every driver account stays pending until our admin team reviews and approves it. Only verified drivers can receive nearby booking requests, share live location updates, or accept deliveries, and you can rate your driver after every completed trip.",
+      "Yes. Drivers must pass license and vehicle document verification before going online, and every handover is protected by pickup and delivery OTPs.",
   },
   {
     id: "tracking-fragile",
     category: "safety",
-    categoryLabel: "Safety",
-    question: "How can I track my shipment and protect fragile items?",
+    question: "Can I share live tracking with someone receiving the load?",
     answer:
-      "Every active delivery includes a live tracking page with real-time driver GPS coordinates, road route ETA, and pickup-to-delivery status updates. When you mark goods as fragile, MiniLoad automatically filters for stable vehicles like the Tata Ace or 8ft Pickup.",
+      "Yes. From your active tracking screen you can generate a read-only share link so the receiver can follow the vehicle live without logging in.",
   },
 ];
 
@@ -87,29 +81,25 @@ export default function FaqSection() {
   return (
     <section
       aria-labelledby="faq-heading"
-      className="px-4 sm:px-6 pt-12 pb-20 border-t border-black/6 bg-white"
+      className="px-5 sm:px-8 py-16 sm:py-24 border-t border-black/6 bg-white"
     >
-      <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
-        {/* Left column: Editorial header & category filters */}
+      <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
         <div className="lg:col-span-4 lg:sticky lg:top-24">
-          <p className="font-display font-semibold text-sm text-muted">
-            Frequently Asked Questions
-          </p>
+          <p className="text-sm font-medium text-muted">FAQ</p>
           <h2
             id="faq-heading"
-            className="mt-2 font-display font-extrabold text-2xl sm:text-3xl lg:text-4xl text-brand-black tracking-tight text-balance"
+            className="mt-2 font-display font-extrabold text-2xl sm:text-3xl text-brand-black tracking-tight text-balance"
           >
             Straight answers before you book.
           </h2>
-          <p className="mt-3 text-muted text-sm sm:text-base leading-relaxed">
-            Everything you need to know about matching vehicles, upfront fares,
-            and safe local transport.
+          <p className="mt-3 text-muted text-sm leading-relaxed">
+            Everything you need to know about vehicles, fares, and safe local transport.
           </p>
 
           <div
             role="tablist"
             aria-label="Filter questions by topic"
-            className="mt-6 inline-flex flex-wrap items-center gap-1 p-1 bg-surface-alt rounded-xl"
+            className="mt-6 flex flex-wrap items-center gap-4 border-b border-black/8"
           >
             {FAQ_CATEGORIES.map((category) => {
               const isSelected = activeCategory === category.id;
@@ -120,10 +110,10 @@ export default function FaqSection() {
                   role="tab"
                   aria-selected={isSelected}
                   onClick={() => handleCategoryChange(category.id)}
-                  className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors duration-200 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow ${
+                  className={`pb-2.5 -mb-px text-xs sm:text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow ${
                     isSelected
-                      ? "bg-white text-brand-black shadow-xs"
-                      : "text-muted hover:text-brand-black"
+                      ? "border-brand-black text-brand-black"
+                      : "border-transparent text-muted hover:text-brand-black"
                   }`}
                 >
                   {category.label}
@@ -133,16 +123,14 @@ export default function FaqSection() {
           </div>
         </div>
 
-        {/* Right column: Accordion list */}
-        <div className="lg:col-span-8 bg-surface rounded-3xl border border-black/8 divide-y divide-black/8 overflow-hidden">
-          {visibleItems.map((item, idx) => {
+        <div className="lg:col-span-8 divide-y divide-black/10 border-t border-b border-black/10">
+          {visibleItems.map((item) => {
             const isOpen = openId === item.id;
             const buttonId = `faq-trigger-${item.id}`;
             const panelId = `faq-panel-${item.id}`;
-            const itemNumber = String(idx + 1).padStart(2, "0");
 
             return (
-              <div key={item.id} className="bg-transparent">
+              <div key={item.id}>
                 <h3>
                   <button
                     id={buttonId}
@@ -150,31 +138,17 @@ export default function FaqSection() {
                     aria-expanded={isOpen}
                     aria-controls={panelId}
                     onClick={() => handleToggle(item.id)}
-                    className="w-full text-left px-6 py-5 sm:px-7 sm:py-6 flex items-start justify-between gap-4 hover:bg-black/[0.02] transition-colors duration-200 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-yellow"
+                    className="w-full text-left py-5 flex items-center justify-between gap-4 hover:opacity-80 transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow"
                   >
-                    <div className="min-w-0 pr-2">
-                      <span className="block text-xs font-medium text-muted tabular-nums mb-1.5">
-                        {itemNumber} · {item.categoryLabel}
-                      </span>
-                      <span className="block font-display font-bold text-base sm:text-lg text-brand-black leading-snug">
-                        {item.question}
-                      </span>
-                    </div>
-
-                    <span
-                      aria-hidden="true"
-                      className={`mt-1 w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-colors duration-200 ${
-                        isOpen
-                          ? "bg-brand-black text-brand-yellow"
-                          : "bg-surface-alt text-brand-black"
-                      }`}
-                    >
-                      <ChevronDown
-                        className={`w-4 h-4 transition-transform duration-200 ${
-                          isOpen ? "rotate-180" : ""
-                        }`}
-                      />
+                    <span className="font-display font-bold text-base sm:text-[17px] text-brand-black leading-snug">
+                      {item.question}
                     </span>
+                    <ChevronDown
+                      aria-hidden="true"
+                      className={`w-4 h-4 text-muted shrink-0 transition-transform duration-200 ${
+                        isOpen ? "rotate-180 text-brand-black" : ""
+                      }`}
+                    />
                   </button>
                 </h3>
 
@@ -183,9 +157,9 @@ export default function FaqSection() {
                   role="region"
                   aria-labelledby={buttonId}
                   hidden={!isOpen}
-                  className="px-6 pb-6 sm:px-7 sm:pb-7 pt-0"
+                  className="pb-5 pr-8"
                 >
-                  <p className="text-sm sm:text-[15px] text-muted leading-relaxed max-w-2xl tabular-nums">
+                  <p className="text-sm text-muted leading-relaxed max-w-2xl tabular-nums">
                     {item.answer}
                   </p>
                 </div>

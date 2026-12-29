@@ -1,6 +1,8 @@
 import express from 'express';
 import {
   registerUser,
+  getAdminRegistrationStatus,
+  registerAdminUser,
   loginUser,
   getCurrentSession,
   logoutUser,
@@ -31,6 +33,13 @@ const registerLimiter = createRateLimiter({
   message: 'Too many sign-up attempts. Please wait a few minutes before trying again.',
 });
 
+const adminRegisterLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 6,
+  keyPrefix: 'auth-admin-register',
+  message: 'Too many admin registration attempts. Please wait 15 minutes before trying again.',
+});
+
 const passwordResetLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   max: 10,
@@ -47,6 +56,8 @@ const passwordChangeLimiter = createRateLimiter({
 
 // Public Auth & Password Recovery Routes
 router.post('/register', registerLimiter, registerUser);
+router.get('/admin/register-status', getAdminRegistrationStatus);
+router.post('/admin/register', adminRegisterLimiter, registerAdminUser);
 router.post('/login', loginLimiter, loginUser);
 router.post('/logout', logoutUser);
 router.post('/forgot-password', passwordResetLimiter, forgotPassword);

@@ -14,8 +14,15 @@
     "lint": "npm run lint --workspace=miniload-frontend"
   },
   "dependencies": {
+    "@types/pg": "^8.23.1",
     "@vis.gl/react-google-maps": "^1.10.2",
+    "dotenv": "^18.0.10",
+    "drizzle-kit": "^0.31.11",
+    "drizzle-orm": "^0.45.4",
+    "firebase": "^13.5.1",
+    "firebase-admin": "^14.7.0",
     "graphql": "^17.1.0",
+    "pg": "^8.23.1",
     "web-push": "^4.0.0"
   },
   "devDependencies": {

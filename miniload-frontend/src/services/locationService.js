@@ -1,3 +1,4 @@
+import { apiFetch } from '../utils/errorMessages';
 import { getApiUrl } from './config';
 
 const LOCATION_API_URL = getApiUrl('locations');
@@ -13,7 +14,7 @@ export const searchLocations = async (query, { limit = 8, signal } = {}) => {
     limit: String(limit),
   });
 
-  const res = await fetch(`${LOCATION_API_URL}/search?${params.toString()}`, {
+  const res = await apiFetch(`${LOCATION_API_URL}/search?${params.toString()}`, {
     method: 'GET',
     headers: { Accept: 'application/json' },
     signal,
@@ -39,7 +40,7 @@ export const reverseGeocode = async (lat, lng, { signal } = {}) => {
     lng: String(longitude),
   });
 
-  const res = await fetch(`${LOCATION_API_URL}/reverse?${params.toString()}`, {
+  const res = await apiFetch(`${LOCATION_API_URL}/reverse?${params.toString()}`, {
     method: 'GET',
     headers: { Accept: 'application/json' },
     signal,

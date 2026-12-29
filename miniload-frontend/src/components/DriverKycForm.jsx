@@ -77,6 +77,10 @@ export default function DriverKycForm() {
     vehicleNumber: '',
     idProofType: 'aadhaar',
     idProofNumber: '',
+    panNumber: '',
+    bankAccountNumber: '',
+    ifscCode: '',
+    upiPayoutId: '',
     licenseImageData: '',
     rcImageData: '',
   });
@@ -95,6 +99,10 @@ export default function DriverKycForm() {
           vehicleNumber: record.vehicle_number || '',
           idProofType: record.id_proof_type || 'aadhaar',
           idProofNumber: record.id_proof_number || '',
+          panNumber: record.pan_number || '',
+          bankAccountNumber: record.bank_account_number || '',
+          ifscCode: record.ifsc_code || '',
+          upiPayoutId: record.upi_payout_id || '',
           licenseImageData: record.license_image_data || '',
           rcImageData: record.rc_image_data || '',
         });
@@ -459,6 +467,103 @@ export default function DriverKycForm() {
                       }
                       className="w-full bg-surface-alt rounded-xl px-4 py-3 text-sm text-brand-black uppercase outline-none border border-transparent focus:border-brand-yellow focus:ring-2 focus:ring-brand-yellow/25"
                     />
+                  </div>
+                </div>
+
+                {/* Tax & Payout Details (for 1% TDS & Bank/UPI Settlements) */}
+                <div className="pt-3 border-t border-black/8 space-y-4">
+                  <div>
+                    <h3 className="font-display font-bold text-sm text-brand-black">
+                      Tax &amp; Payout Details
+                    </h3>
+                    <p className="text-xs text-muted mt-0.5">
+                      Required for 1% TDS filing and direct bank or UPI payout disbursements.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label
+                        htmlFor="kyc-pan"
+                        className="block text-xs font-semibold text-brand-black mb-1.5"
+                      >
+                        PAN Number
+                      </label>
+                      <input
+                        id="kyc-pan"
+                        type="text"
+                        maxLength={10}
+                        placeholder="e.g., ABCDE1234F"
+                        value={formData.panNumber}
+                        onChange={(e) =>
+                          setFormData({ ...formData, panNumber: e.target.value.toUpperCase() })
+                        }
+                        className="w-full bg-surface-alt rounded-xl px-4 py-3 text-sm text-brand-black uppercase outline-none border border-transparent focus:border-brand-yellow focus:ring-2 focus:ring-brand-yellow/25"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="kyc-upi"
+                        className="block text-xs font-semibold text-brand-black mb-1.5"
+                      >
+                        Payout UPI ID
+                      </label>
+                      <input
+                        id="kyc-upi"
+                        type="text"
+                        placeholder="e.g., name@okaxis"
+                        value={formData.upiPayoutId}
+                        onChange={(e) =>
+                          setFormData({ ...formData, upiPayoutId: e.target.value })
+                        }
+                        className="w-full bg-surface-alt rounded-xl px-4 py-3 text-sm text-brand-black outline-none border border-transparent focus:border-brand-yellow focus:ring-2 focus:ring-brand-yellow/25"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="kyc-bank-account"
+                        className="block text-xs font-semibold text-brand-black mb-1.5"
+                      >
+                        Bank Account Number
+                      </label>
+                      <input
+                        id="kyc-bank-account"
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={18}
+                        placeholder="9 to 18 digits"
+                        value={formData.bankAccountNumber}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            bankAccountNumber: e.target.value.replace(/\D/g, ''),
+                          })
+                        }
+                        className="w-full bg-surface-alt rounded-xl px-4 py-3 text-sm text-brand-black tabular-nums outline-none border border-transparent focus:border-brand-yellow focus:ring-2 focus:ring-brand-yellow/25"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="kyc-ifsc"
+                        className="block text-xs font-semibold text-brand-black mb-1.5"
+                      >
+                        IFSC Code
+                      </label>
+                      <input
+                        id="kyc-ifsc"
+                        type="text"
+                        maxLength={11}
+                        placeholder="e.g., SBIN0001234"
+                        value={formData.ifscCode}
+                        onChange={(e) =>
+                          setFormData({ ...formData, ifscCode: e.target.value.toUpperCase() })
+                        }
+                        className="w-full bg-surface-alt rounded-xl px-4 py-3 text-sm text-brand-black uppercase outline-none border border-transparent focus:border-brand-yellow focus:ring-2 focus:ring-brand-yellow/25"
+                      />
+                    </div>
                   </div>
                 </div>
 

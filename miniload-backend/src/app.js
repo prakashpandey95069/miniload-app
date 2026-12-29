@@ -17,6 +17,8 @@ import locationRoutes from './routes/locationRoutes.js';
 import addressRoutes from './routes/addressRoutes.js';
 import graphqlRoutes from './routes/graphqlRoutes.js';
 import systemRoutes from './routes/systemRoutes.js';
+import ticketRoutes from './routes/ticketRoutes.js';
+import { handleRazorpayWebhook } from './controllers/paymentController.js';
 import {
   createRateLimiter,
   securityHeaders,
@@ -66,10 +68,17 @@ app.use(cors(corsOptionsDelegate));
 
 const apiLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
-  max: 120,
+  max: 1200,
   keyPrefix: 'api',
   message: 'Too many requests. Please slow down and try again shortly.',
 });
+
+// Razorpay webhook MUST read raw unmodified body bytes for HMAC-SHA256 verification
+app.post(
+  '/api/payments/webhook/razorpay',
+  express.raw({ type: 'application/json', limit: '256kb' }),
+  handleRazorpayWebhook
+);
 
 // KYC upload route uses a dedicated 3MB JSON parser for compressed document photos
 app.use('/api/kyc', apiLimiter, express.json({ limit: '3mb' }), kycRoutes);
@@ -84,6 +93,15 @@ app.get('/api/health', (req, res) => {
     status: app.get('isShuttingDown') ? 'draining' : 'ok',
     message: 'MiniLoad API Running',
     uptimeSec: Math.floor(process.uptime()),
+    integrations: {
+      database: Boolean(process.env.SQL_HOST && process.env.SQL_DB_NAME),
+      razorpay: Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET),
+      razorpayWebhook: Boolean(process.env.RAZORPAY_WEBHOOK_SECRET),
+      resendEmail: Boolean(process.env.RESEND_API_KEY),
+      webPush: Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY),
+      googleMaps: Boolean(process.env.GOOGLE_MAPS_API_KEY || process.env.VITE_GOOGLE_MAPS_API_KEY),
+      adminRegistration: Boolean((process.env.ADMIN_REGISTER_SECRET || '').trim().length >= 16),
+    },
   });
 });
 
@@ -110,6 +128,7 @@ app.use('/api/locations', locationRoutes);
 app.use('/api/addresses', apiLimiter, addressRoutes);
 app.use('/api/graphql', apiLimiter, graphqlRoutes);
 app.use('/api/system', systemRoutes);
+app.use('/api/tickets', apiLimiter, ticketRoutes);
 
 // Serve built frontend static assets and SPA fallback
 if (fs.existsSync(frontendDistPath)) {

@@ -18,14 +18,15 @@ import {
 } from './src/models/bookingModel.js';
 import { calculateDistanceKm } from './src/utils/vehicleMatching.js';
 import { dispatchNotification } from './src/services/notificationService.js';
+import {
+  saveTripChatMessage,
+  getTripChatMessages,
+} from './src/models/chatModel.js';
 
 const __serverFilename = fileURLToPath(import.meta.url);
 const __serverDirname = path.dirname(__serverFilename);
 
 const PICKUP_ARRIVAL_RADIUS_KM = 0.3;
-
-// Bounded in-memory trip chat store per booking (max 30 messages/booking, 200 bookings)
-const tripChatStore = new Map();
 
 // Anti-bypass message sanitizer: blocks raw phone numbers & UPI IDs before Pickup OTP
 const redactOffPlatformContact = (rawText) => {
@@ -80,12 +81,6 @@ if (!process.env.JWT_SECRET) {
   } catch {
     process.env.JWT_SECRET = crypto.randomBytes(32).toString('hex');
   }
-}
-
-if (!process.env.DATABASE_URL) {
-  console.warn(
-    '⚠️ DATABASE_URL is not set. Running with in-memory mock database.'
-  );
 }
 
 const PORT = process.env.PORT || 3000;
@@ -238,7 +233,7 @@ io.on('connection', (socket) => {
       }
 
       socket.join(`trip-chat-${bookingId}`);
-      const history = tripChatStore.get(bookingId) || [];
+      const history = await getTripChatMessages(bookingId, 50);
       const contactUnlocked =
         role === 'admin' ||
         access.status === 'picked_up' ||
@@ -298,27 +293,14 @@ io.on('connection', (socket) => {
         ? redactOffPlatformContact(rawMessage)
         : { text: rawMessage.slice(0, 320), redacted: false };
 
-      const messageObj = {
-        id: `${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+      const messageObj = await saveTripChatMessage({
         bookingId,
         senderId: id,
         senderRole: role,
         senderName: name || (role === 'driver' ? 'Driver' : role === 'admin' ? 'MiniLoad Support' : 'Customer'),
         text: sanitized.text,
         redacted: sanitized.redacted,
-        createdAt: new Date().toISOString(),
-      };
-
-      const existing = tripChatStore.get(bookingId) || [];
-      existing.push(messageObj);
-      if (existing.length > 30) {
-        existing.splice(0, existing.length - 30);
-      }
-      tripChatStore.set(bookingId, existing);
-      if (tripChatStore.size > 200) {
-        const oldestKey = tripChatStore.keys().next().value;
-        tripChatStore.delete(oldestKey);
-      }
+      });
 
       socket.join(`trip-chat-${bookingId}`);
       io.to(`trip-chat-${bookingId}`).emit('trip-chat-message', messageObj);

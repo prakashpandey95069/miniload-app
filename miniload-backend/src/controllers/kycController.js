@@ -53,6 +53,10 @@ export const submitMyKyc = async (req, res) => {
     vehicleNumber,
     idProofType,
     idProofNumber,
+    panNumber,
+    bankAccountNumber,
+    ifscCode,
+    upiPayoutId,
     licenseImageData,
     rcImageData,
   } = req.body || {};
@@ -73,6 +77,46 @@ export const submitMyKyc = async (req, res) => {
   const cleanLicense = licenseNumber.trim().toUpperCase();
   const cleanVehicleNumber = vehicleNumber.trim().toUpperCase();
   const cleanIdNumber = idProofNumber.trim().toUpperCase();
+
+  let cleanPan = null;
+  if (typeof panNumber === 'string' && panNumber.trim()) {
+    cleanPan = panNumber.trim().toUpperCase();
+    if (!/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(cleanPan)) {
+      return res.status(400).json({
+        message: 'Please enter a valid 10-character PAN number (e.g., ABCDE1234F).',
+      });
+    }
+  }
+
+  let cleanBankAccount = null;
+  if (typeof bankAccountNumber === 'string' && bankAccountNumber.trim()) {
+    cleanBankAccount = bankAccountNumber.trim().replace(/\s+/g, '');
+    if (!/^\d{9,18}$/.test(cleanBankAccount)) {
+      return res.status(400).json({
+        message: 'Please enter a valid bank account number (9-18 digits).',
+      });
+    }
+  }
+
+  let cleanIfsc = null;
+  if (typeof ifscCode === 'string' && ifscCode.trim()) {
+    cleanIfsc = ifscCode.trim().toUpperCase();
+    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(cleanIfsc)) {
+      return res.status(400).json({
+        message: 'Please enter a valid 11-character IFSC code (e.g., SBIN0001234).',
+      });
+    }
+  }
+
+  let cleanUpi = null;
+  if (typeof upiPayoutId === 'string' && upiPayoutId.trim()) {
+    cleanUpi = upiPayoutId.trim();
+    if (!/^[a-zA-Z0-9._-]{2,64}@[a-zA-Z0-9.-]{2,64}$/.test(cleanUpi)) {
+      return res.status(400).json({
+        message: 'Please enter a valid UPI ID (e.g., name@okaxis).',
+      });
+    }
+  }
 
   if (cleanLicense.length < 6 || cleanLicense.length > 40) {
     return res.status(400).json({
@@ -128,6 +172,10 @@ export const submitMyKyc = async (req, res) => {
       vehicleNumber: cleanVehicleNumber,
       idProofType,
       idProofNumber: cleanIdNumber,
+      panNumber: cleanPan,
+      bankAccountNumber: cleanBankAccount,
+      ifscCode: cleanIfsc,
+      upiPayoutId: cleanUpi,
       licenseImageData: licensePhotoCheck.value,
       rcImageData: rcPhotoCheck.value,
     });

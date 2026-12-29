@@ -1,24 +1,40 @@
 import pool from '../config/db.js';
 
-export const PLATFORM_FEE_RATE = 0.15; // 15% platform service fee
+export const PLATFORM_FEE_RATE = 0.15; // 15% unified platform service fee
+export const DRIVER_SHARE_RATE = 1 - PLATFORM_FEE_RATE; // 85% unified driver share
 export const TDS_TAX_RATE = 0.01; // 1% TDS u/s 194-O on driver gross earnings
 
 export const ALLOWED_PAYOUT_METHODS = ['bank_transfer', 'upi', 'imps', 'neft'];
 export const ALLOWED_PAYOUT_STATUSES = ['processing', 'paid', 'on_hold', 'failed'];
 
-export const calculatePayrollBreakdown = (grossFareInput) => {
+export const calculatePayrollBreakdown = (grossFareInput, cashGrossFareInput = 0) => {
   const grossFare = Math.max(0, Math.round(Number(grossFareInput) || 0));
+  const cashGrossFare = Math.min(grossFare, Math.max(0, Math.round(Number(cashGrossFareInput) || 0)));
+  const onlineGrossFare = Math.max(0, grossFare - cashGrossFare);
+
   const platformFee = Math.round(grossFare * PLATFORM_FEE_RATE);
+  const cashCommissionDeducted = Math.round(cashGrossFare * PLATFORM_FEE_RATE);
+  const onlinePlatformFee = Math.max(0, platformFee - cashCommissionDeducted);
+  const onlineDriverEarnings = Math.max(0, onlineGrossFare - onlinePlatformFee);
   const driverGrossEarnings = Math.max(0, grossFare - platformFee);
   const taxDeduction = Math.round(driverGrossEarnings * TDS_TAX_RATE);
-  const netAmount = Math.max(0, driverGrossEarnings - taxDeduction);
+
+  // Net settlement between platform and driver:
+  // Positive => platform pays driver; Negative => driver owes commission collected in cash
+  const rawNetSettlement = onlineDriverEarnings - cashCommissionDeducted - taxDeduction;
+  const netAmount = Math.max(0, rawNetSettlement);
+  const commissionDueFromDriver = rawNetSettlement < 0 ? Math.abs(rawNetSettlement) : 0;
 
   return {
     grossFare,
+    onlineGrossFare,
+    cashGrossFare,
     platformFee,
+    cashCommissionDeducted,
     driverGrossEarnings,
     taxDeduction,
     netAmount,
+    commissionDueFromDriver,
   };
 };
 
@@ -65,7 +81,10 @@ export const getAdminPayoutsOverview = async () => {
         p.processed_by_admin_id,
         p.trip_count,
         p.gross_fare,
+        p.online_gross_fare,
+        p.cash_gross_fare,
         p.platform_fee,
+        p.cash_commission_deducted,
         p.driver_gross_earnings,
         p.tax_deduction,
         p.net_amount,
@@ -117,19 +136,26 @@ export const getAdminPayoutsOverview = async () => {
     const unsettledTrips = allTrips.filter((t) => t.payout_id === null || t.payout_id === undefined);
     const driverPayoutList = payoutsByDriver.get(driverId) || [];
 
+    const isPaidOnlineTrip = (t) =>
+      (t.payment_method === 'online' || t.payment_method === 'upi') &&
+      t.payment_status === 'paid';
+
     const totalGrossFare = allTrips.reduce((sum, t) => sum + (Number(t.estimated_fare) || 0), 0);
-    const totalBreakdown = calculatePayrollBreakdown(totalGrossFare);
+    const totalOnlineFare = allTrips
+      .filter(isPaidOnlineTrip)
+      .reduce((sum, t) => sum + (Number(t.estimated_fare) || 0), 0);
+    const totalCashFare = Math.max(0, totalGrossFare - totalOnlineFare);
+    const totalBreakdown = calculatePayrollBreakdown(totalGrossFare, totalCashFare);
 
     const pendingGrossFare = unsettledTrips.reduce(
       (sum, t) => sum + (Number(t.estimated_fare) || 0),
       0
     );
-    const pendingBreakdown = calculatePayrollBreakdown(pendingGrossFare);
-
     const pendingOnlineFare = unsettledTrips
-      .filter((t) => t.payment_method === 'online' || t.payment_method === 'upi')
+      .filter(isPaidOnlineTrip)
       .reduce((sum, t) => sum + (Number(t.estimated_fare) || 0), 0);
-    const pendingCashFare = pendingGrossFare - pendingOnlineFare;
+    const pendingCashFare = Math.max(0, pendingGrossFare - pendingOnlineFare);
+    const pendingBreakdown = calculatePayrollBreakdown(pendingGrossFare, pendingCashFare);
 
     const settledNetTotal = driverPayoutList
       .filter((p) => p.status === 'paid')
@@ -161,8 +187,10 @@ export const getAdminPayoutsOverview = async () => {
       pending_gross_fare: pendingBreakdown.grossFare,
       pending_platform_fee: pendingBreakdown.platformFee,
       pending_driver_earnings: pendingBreakdown.driverGrossEarnings,
+      pending_cash_commission_deducted: pendingBreakdown.cashCommissionDeducted,
       pending_tax_deduction: pendingBreakdown.taxDeduction,
       pending_net_payout: pendingBreakdown.netAmount,
+      pending_commission_due_from_driver: pendingBreakdown.commissionDueFromDriver,
       pending_online_fare: pendingOnlineFare,
       pending_cash_fare: pendingCashFare,
       settled_net_total: settledNetTotal,
@@ -170,7 +198,9 @@ export const getAdminPayoutsOverview = async () => {
       settled_tax_total: settledTaxTotal,
       last_settled_at: lastSettledPayout?.settled_at || lastSettledPayout?.created_at || null,
       unsettled_trips: unsettledTrips.slice(0, 20).map((t) => {
-        const tripCalc = calculatePayrollBreakdown(t.estimated_fare);
+        const fareNum = Number(t.estimated_fare) || 0;
+        const cashFare = isPaidOnlineTrip(t) ? 0 : fareNum;
+        const tripCalc = calculatePayrollBreakdown(fareNum, cashFare);
         return {
           id: t.id,
           created_at: t.created_at,
@@ -181,32 +211,44 @@ export const getAdminPayoutsOverview = async () => {
           payment_method: t.payment_method,
           gross_fare: tripCalc.grossFare,
           platform_fee: tripCalc.platformFee,
+          cash_commission_deducted: tripCalc.cashCommissionDeducted,
           driver_earnings: tripCalc.driverGrossEarnings,
           tax_deduction: tripCalc.taxDeduction,
           net_amount: tripCalc.netAmount,
+          commission_due_from_driver: tripCalc.commissionDueFromDriver,
         };
       }),
     };
   });
 
-  // Sort drivers with highest pending payout first, then total earnings
+  // Sort drivers with highest pending payout first, then commission due, then total earnings
   driverLedgers.sort((a, b) => {
     if (b.pending_net_payout !== a.pending_net_payout) {
       return b.pending_net_payout - a.pending_net_payout;
+    }
+    if (b.pending_commission_due_from_driver !== a.pending_commission_due_from_driver) {
+      return b.pending_commission_due_from_driver - a.pending_commission_due_from_driver;
     }
     return b.total_driver_earnings - a.total_driver_earnings;
   });
 
   const summary = {
     platform_fee_rate_pct: Math.round(PLATFORM_FEE_RATE * 100),
+    driver_share_rate_pct: Math.round(DRIVER_SHARE_RATE * 100),
     tds_tax_rate_pct: Number((TDS_TAX_RATE * 100).toFixed(2)),
     total_gross_fare: driverLedgers.reduce((s, d) => s + d.total_gross_fare, 0),
     total_platform_fee: driverLedgers.reduce((s, d) => s + d.total_platform_fee, 0),
     total_driver_earnings: driverLedgers.reduce((s, d) => s + d.total_driver_earnings, 0),
     pending_gross_fare: driverLedgers.reduce((s, d) => s + d.pending_gross_fare, 0),
     pending_net_settlements: driverLedgers.reduce((s, d) => s + d.pending_net_payout, 0),
+    total_commission_due_from_drivers: driverLedgers.reduce(
+      (s, d) => s + d.pending_commission_due_from_driver,
+      0
+    ),
     pending_tax_deductions: driverLedgers.reduce((s, d) => s + d.pending_tax_deduction, 0),
-    pending_drivers_count: driverLedgers.filter((d) => d.pending_net_payout > 0).length,
+    pending_drivers_count: driverLedgers.filter(
+      (d) => d.pending_net_payout > 0 || d.pending_commission_due_from_driver > 0
+    ).length,
     unsettled_trips_count: driverLedgers.reduce((s, d) => s + d.unsettled_trip_count, 0),
     total_tax_deductions: driverLedgers.reduce((s, d) => s + d.total_tax_deduction, 0),
     settled_tax_deductions: payouts
@@ -250,7 +292,7 @@ export const settleDriverPayout = async ({
 
   // Fetch unsettled delivered trips strictly from server database
   const unsettledRes = await pool.query(
-    `SELECT id, estimated_fare
+    `SELECT id, estimated_fare, payment_method, payment_status
      FROM bookings
      WHERE driver_id = $1 AND status = 'delivered' AND payout_id IS NULL
      ORDER BY created_at ASC`,
@@ -264,9 +306,17 @@ export const settleDriverPayout = async ({
 
   const bookingIds = unsettledTrips.map((t) => Number(t.id));
   const grossFare = unsettledTrips.reduce((sum, t) => sum + (Number(t.estimated_fare) || 0), 0);
-  const breakdown = calculatePayrollBreakdown(grossFare);
+  const onlineGrossFareInput = unsettledTrips
+    .filter(
+      (t) =>
+        (t.payment_method === 'online' || t.payment_method === 'upi') &&
+        t.payment_status === 'paid'
+    )
+    .reduce((sum, t) => sum + (Number(t.estimated_fare) || 0), 0);
+  const cashGrossFareInput = Math.max(0, grossFare - onlineGrossFareInput);
+  const breakdown = calculatePayrollBreakdown(grossFare, cashGrossFareInput);
 
-  if (breakdown.netAmount <= 0) {
+  if (breakdown.netAmount <= 0 && breakdown.commissionDueFromDriver <= 0) {
     return null;
   }
 
@@ -283,7 +333,10 @@ export const settleDriverPayout = async ({
        processed_by_admin_id,
        trip_count,
        gross_fare,
+       online_gross_fare,
+       cash_gross_fare,
        platform_fee,
+       cash_commission_deducted,
        driver_gross_earnings,
        tax_deduction,
        net_amount,
@@ -293,14 +346,17 @@ export const settleDriverPayout = async ({
        notes,
        settled_at
      )
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, CASE WHEN $11 = 'paid' THEN NOW() ELSE NULL END)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, CASE WHEN $14 = 'paid' THEN NOW() ELSE NULL END)
      RETURNING *`,
     [
       safeDriverId,
       safeAdminId,
       bookingIds.length,
       breakdown.grossFare,
+      breakdown.onlineGrossFare,
+      breakdown.cashGrossFare,
       breakdown.platformFee,
+      breakdown.cashCommissionDeducted,
       breakdown.driverGrossEarnings,
       breakdown.taxDeduction,
       breakdown.netAmount,

@@ -115,7 +115,7 @@ export default function DriverEarningsAnalytics({ refreshTrigger = 0 }) {
             Earnings &amp; Daily Shift Goal
           </h3>
           <p className="text-xs text-muted mt-0.5">
-            Net driver share (80% of fare) tracked daily
+            Net driver share ({Math.round((data?.commissionRate ?? 0.85) * 100)}% of fare) tracked daily
           </p>
         </div>
 

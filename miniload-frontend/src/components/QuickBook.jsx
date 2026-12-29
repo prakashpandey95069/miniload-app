@@ -15,7 +15,6 @@ import {
   Plus,
   Truck,
   X,
-  Zap,
 } from "lucide-react";
 
 import LocationSearch from "./LocationSearch";
@@ -450,58 +449,8 @@ export default function QuickBook({
       onSubmit={handleSubmit}
       noValidate
       aria-label="Quick Book delivery form"
-      className="space-y-5"
+      className="space-y-4"
     >
-      {/* Timing Mode Toggle: Book Now vs Schedule Pickup */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div
-          role="tablist"
-          aria-label="Pickup timing"
-          className="inline-flex items-center p-1 bg-surface-alt rounded-xl border border-black/6 w-full sm:w-auto"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={bookingMode === "now"}
-            onClick={() => {
-              setBookingMode("now");
-              clearFieldError("scheduledAt");
-            }}
-            className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-display font-bold transition whitespace-nowrap ${
-              bookingMode === "now"
-                ? "bg-brand-black text-white"
-                : "text-muted hover:text-brand-black"
-            }`}
-          >
-            <Zap className="w-3.5 h-3.5 text-brand-yellow" />
-            Book Now
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={bookingMode === "schedule"}
-            onClick={() => setBookingMode("schedule")}
-            className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-display font-bold transition whitespace-nowrap ${
-              bookingMode === "schedule"
-                ? "bg-brand-black text-white"
-                : "text-muted hover:text-brand-black"
-            }`}
-          >
-            <CalendarClock className="w-3.5 h-3.5 text-brand-yellow" />
-            Schedule Pickup
-          </button>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleSwapLocations}
-          disabled={!pickup && !drop}
-          className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-muted hover:text-brand-black disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 rounded-md px-2 py-1 self-end sm:self-auto"
-        >
-          <ArrowUpDown className="w-3.5 h-3.5" aria-hidden="true" />
-          Swap Pickup/Drop
-        </button>
-      </div>
 
       {/* Scheduled Pickup Picker */}
       {bookingMode === "schedule" && (
@@ -783,28 +732,51 @@ export default function QuickBook({
           </div>
         </div>
 
-        {/* Add Stop button */}
-        <div className="mt-3 ml-9 flex items-center justify-between gap-2 flex-wrap">
+        {/* Compact Utility Row: Add Stop · Schedule · Swap */}
+        <div className="mt-2.5 ml-9 flex items-center flex-wrap gap-x-4 gap-y-1.5 text-xs">
           {stops.length < MAX_STOPS ? (
             <button
               type="button"
               onClick={handleAddStop}
-              className="inline-flex items-center gap-1.5 text-xs font-display font-bold text-brand-black hover:underline underline-offset-2"
+              className="inline-flex items-center gap-1 font-semibold text-brand-black hover:underline underline-offset-2 whitespace-nowrap"
             >
-              <Plus className="w-3.5 h-3.5" />
-              Add Stop ({stops.length}/{MAX_STOPS})
-              <span className="font-normal text-muted">· ₹40/stop</span>
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Add stop{stops.length > 0 ? ` (${stops.length}/${MAX_STOPS})` : ""}</span>
+              <span className="font-normal text-muted">· ₹40</span>
             </button>
           ) : (
-            <span className="text-xs text-muted">
-              Maximum 3 intermediate stops added
-            </span>
+            <span className="text-muted">Max {MAX_STOPS} stops</span>
           )}
+
+          <button
+            type="button"
+            onClick={() => {
+              const next = bookingMode === "schedule" ? "now" : "schedule";
+              setBookingMode(next);
+              if (next === "now") clearFieldError("scheduledAt");
+            }}
+            className={`inline-flex items-center gap-1 font-semibold hover:underline underline-offset-2 whitespace-nowrap ${
+              bookingMode === "schedule" ? "text-brand-black" : "text-muted hover:text-brand-black"
+            }`}
+          >
+            <CalendarClock className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{bookingMode === "schedule" ? "Clear schedule" : "Schedule"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleSwapLocations}
+            disabled={!pickup && !drop}
+            className="inline-flex items-center gap-1 font-semibold text-muted hover:text-brand-black disabled:opacity-35 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+          >
+            <ArrowUpDown className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Swap</span>
+          </button>
         </div>
 
         {/* Inline Quick-Save Popover */}
         {quickSaveTarget && (
-          <div className="mt-3 ml-9 bg-surface-alt rounded-2xl border border-black/10 p-3 space-y-2.5">
+          <div className="mt-3 ml-9 bg-white rounded-2xl border border-black/10 p-3 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-display font-bold text-brand-black">
                 Save {quickSaveTarget === "pickup" ? "Pickup" : "Drop-off"} Address
@@ -826,7 +798,7 @@ export default function QuickBook({
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-bold capitalize border ${
                     quickSaveTag === t
                       ? "bg-brand-black text-white border-brand-black"
-                      : "bg-white text-brand-black border-black/10"
+                      : "bg-surface text-brand-black border-black/10"
                   }`}
                 >
                   {t}
@@ -840,7 +812,7 @@ export default function QuickBook({
                 value={quickSaveLabel}
                 onChange={(e) => setQuickSaveLabel(e.target.value)}
                 placeholder="Label (e.g., Main Shop)"
-                className="flex-1 bg-white rounded-xl px-3 py-2 text-xs font-medium text-brand-black border border-black/10 outline-none focus:border-brand-yellow"
+                className="flex-1 bg-surface rounded-xl px-3 py-2 text-xs font-medium text-brand-black border border-black/10 outline-none focus:border-brand-yellow"
               />
               <button
                 type="button"
@@ -861,28 +833,31 @@ export default function QuickBook({
         )}
       </div>
 
-      {/* Vehicle Type Selection */}
+      {/* Compact Vehicle Selector */}
       <fieldset
         aria-invalid={errors.vehicleType ? "true" : undefined}
         aria-describedby={
           errors.vehicleType ? "quickbook-vehicle-error" : undefined
         }
       >
-        <div className="flex items-baseline justify-between gap-2 mb-3">
-          <legend className="text-sm font-display font-bold text-brand-black">
-            Select Vehicle Type
-          </legend>
-          <span className="text-xs text-muted">Starting base fares</span>
-        </div>
+        <legend className="text-xs font-display font-bold text-brand-black mb-2.5">
+          Choose vehicle
+        </legend>
 
         <div
           role="radiogroup"
           aria-label="Vehicle type"
-          className="grid grid-cols-1 sm:grid-cols-3 gap-3"
+          className="grid grid-cols-1 sm:grid-cols-3 gap-2.5"
         >
           {VEHICLE_OPTIONS.map((vehicle) => {
             const Icon = vehicle.icon;
             const isSelected = vehicleType === vehicle.type;
+            const shortName =
+              vehicle.type === "e_rickshaw"
+                ? "E-Rickshaw"
+                : vehicle.type === "tata_ace"
+                ? "Tata Ace"
+                : "8ft Pickup";
 
             return (
               <button
@@ -894,17 +869,17 @@ export default function QuickBook({
                   setVehicleType(vehicle.type);
                   clearFieldError("vehicleType");
                 }}
-                className={`text-left rounded-2xl border overflow-hidden transition-colors duration-200 flex flex-col justify-between focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow ${
+                className={`text-left rounded-2xl border overflow-hidden transition-colors duration-150 flex flex-row sm:flex-col items-center sm:items-stretch focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow ${
                   isSelected
                     ? "bg-brand-black text-white border-brand-black"
                     : errors.vehicleType
                     ? "bg-white text-brand-black border-danger/60 hover:border-brand-black/40"
-                    : "bg-surface text-brand-black border-black/10 hover:border-brand-black/35"
+                    : "bg-white text-brand-black border-black/10 hover:border-brand-black/30"
                 }`}
               >
-                <div className="relative w-full aspect-[4/3] bg-[#FAF6EE] flex items-center justify-center overflow-hidden">
+                <div className="relative w-20 h-16 sm:w-full sm:h-auto sm:aspect-[16/10] shrink-0 bg-[#FAF6EE] flex items-center justify-center overflow-hidden">
                   <Icon
-                    className="w-7 h-7 text-muted/40 absolute"
+                    className="w-5 h-5 text-muted/40 absolute"
                     aria-hidden="true"
                   />
                   <img
@@ -918,25 +893,33 @@ export default function QuickBook({
                   />
                   {isSelected && (
                     <span
-                      className="absolute top-2.5 right-2.5 z-20 w-6 h-6 rounded-full bg-brand-black flex items-center justify-center"
+                      className="hidden sm:flex absolute top-2 right-2 z-20 w-5 h-5 rounded-full bg-brand-black items-center justify-center"
                       aria-hidden="true"
                     >
-                      <CheckCircle2 className="w-4 h-4 text-brand-yellow" />
+                      <CheckCircle2 className="w-3.5 h-3.5 text-brand-yellow" />
                     </span>
                   )}
                 </div>
 
-                <div className="p-3.5">
-                  <p className="font-display font-bold text-sm leading-snug">
-                    {vehicle.name}
-                  </p>
-                  <p
-                    className={`mt-1 text-xs tabular-nums ${
-                      isSelected ? "text-white/75" : "text-muted"
-                    }`}
-                  >
-                    {vehicle.capacity} · From ₹{vehicle.startingFare}
-                  </p>
+                <div className="px-3 py-2.5 flex-1 flex sm:block items-center justify-between gap-2 min-w-0">
+                  <div className="min-w-0">
+                    <p className="font-display font-bold text-sm leading-tight truncate">
+                      {shortName}
+                    </p>
+                    <p
+                      className={`mt-0.5 text-[11px] tabular-nums whitespace-nowrap ${
+                        isSelected ? "text-white/75" : "text-muted"
+                      }`}
+                    >
+                      {vehicle.capacity.replace("Up to ", "")} · ₹{vehicle.startingFare}+
+                    </p>
+                  </div>
+                  {isSelected && (
+                    <CheckCircle2
+                      className="w-4 h-4 text-brand-yellow shrink-0 sm:hidden"
+                      aria-hidden="true"
+                    />
+                  )}
                 </div>
               </button>
             );
@@ -956,25 +939,25 @@ export default function QuickBook({
       </fieldset>
 
       {/* Submit Action */}
-      <div className="space-y-2.5 pt-1">
+      <div className="space-y-2 pt-1">
         <button
           type="submit"
-          className="w-full bg-brand-yellow hover:brightness-95 active:scale-[0.99] text-[#15140F] font-display font-bold py-4 px-6 rounded-2xl flex items-center justify-center gap-2 text-base transition-all whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-black"
+          className="w-full bg-brand-yellow hover:brightness-95 active:scale-[0.99] text-[#15140F] font-display font-bold py-3.5 px-6 rounded-2xl flex items-center justify-center gap-2 text-sm sm:text-base transition-all whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-black"
         >
-          <Truck className="w-5 h-5 shrink-0" aria-hidden="true" />
+          <Truck className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>
             {bookingMode === "schedule"
               ? selectedVehicleObj
                 ? `Schedule ${selectedVehicleObj.name}`
-                : "Schedule Pickup & View Fare"
+                : "Schedule pickup & see fare"
               : selectedVehicleObj
-                ? `Quick Book ${selectedVehicleObj.name}`
-                : "Continue to Fare Estimate"}
+                ? `Book ${selectedVehicleObj.name}`
+                : "Continue to fare estimate"}
           </span>
         </button>
 
-        <p className="text-center text-xs text-muted">
-          Works across all Indian towns &amp; PIN codes · Transparent multi-stop pricing
+        <p className="text-center text-[11px] text-muted">
+          Upfront fare · Cash, UPI, or online at drop-off
         </p>
       </div>
     </form>

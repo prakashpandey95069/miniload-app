@@ -6,6 +6,8 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
+  FileText,
+  LifeBuoy,
   Loader2,
   Navigation,
   Package,
@@ -20,7 +22,9 @@ import {
   getRatingForBooking,
   submitRating,
 } from "../services/ratingService";
+import { createTicket } from "../services/ticketService";
 import DriverProfileModal from "./DriverProfileModal";
+import GstInvoiceModal from "./GstInvoiceModal";
 
 const VEHICLE_LABELS = {
   e_rickshaw: "E-Rickshaw Loader",
@@ -115,6 +119,36 @@ export default function BookingHistory({ onBookingsLoaded }) {
 
   // Driver profile modal state
   const [driverProfileBookingId, setDriverProfileBookingId] = useState(null);
+
+  // GST Invoice & Support Ticket state
+  const [invoiceBooking, setInvoiceBooking] = useState(null);
+  const [ticketBookingId, setTicketBookingId] = useState(null);
+  const [ticketCategory, setTicketCategory] = useState("damage_claim");
+  const [ticketSubject, setTicketSubject] = useState("");
+  const [ticketDescription, setTicketDescription] = useState("");
+  const [ticketSubmitting, setTicketSubmitting] = useState(false);
+  const [ticketFeedback, setTicketFeedback] = useState({ type: "", text: "" });
+
+  const handleSubmitTicket = async (e, bookingId) => {
+    e.preventDefault();
+    setTicketFeedback({ type: "", text: "" });
+    setTicketSubmitting(true);
+    try {
+      const res = await createTicket({
+        bookingId,
+        category: ticketCategory,
+        subject: ticketSubject,
+        description: ticketDescription,
+      });
+      setTicketFeedback({ type: "success", text: res.message || "Ticket submitted." });
+      setTicketSubject("");
+      setTicketDescription("");
+    } catch (err) {
+      setTicketFeedback({ type: "error", text: err.message });
+    } finally {
+      setTicketSubmitting(false);
+    }
+  };
 
   const loadExistingRatings = useCallback(async (bookingList) => {
     const delivered = bookingList.filter((b) => b.status === "delivered");
@@ -278,26 +312,42 @@ export default function BookingHistory({ onBookingsLoaded }) {
       className="bg-white rounded-3xl border border-black/8 overflow-hidden"
     >
       {/* Header & Controls */}
-      <div className="px-5 py-5 sm:px-6 border-b border-black/8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2
-            id="booking-history-heading"
-            className="font-display font-extrabold text-lg sm:text-xl text-brand-black tracking-tight"
+      <div className="px-4 py-4 sm:px-6 sm:py-5 border-b border-black/8 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2
+              id="booking-history-heading"
+              className="font-display font-extrabold text-lg sm:text-xl text-brand-black tracking-tight"
+            >
+              Booking History
+            </h2>
+            <p className="text-xs sm:text-sm text-muted mt-0.5 tabular-nums">
+              {loading
+                ? "Loading your trips..."
+                : `${bookings.length} ${bookings.length === 1 ? "trip" : "trips"} recorded`}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => fetchBookings(true)}
+            disabled={loading || refreshing}
+            aria-label="Refresh booking history"
+            className="lg:hidden inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-brand-black bg-surface-alt hover:bg-black/8 rounded-xl transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow"
           >
-            Booking History
-          </h2>
-          <p className="text-xs sm:text-sm text-muted mt-0.5 tabular-nums">
-            {loading
-              ? "Loading your trips..."
-              : `${bookings.length} ${bookings.length === 1 ? "trip" : "trips"} recorded`}
-          </p>
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+            <span>Refresh</span>
+          </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex items-center gap-2.5 w-full lg:w-auto min-w-0">
           <div
             role="tablist"
             aria-label="Filter bookings by status"
-            className="inline-flex items-center p-1 bg-surface-alt rounded-xl"
+            className="grid grid-cols-2 sm:inline-flex items-center gap-1 p-1 bg-surface-alt rounded-xl w-full sm:w-auto max-w-full"
           >
             {FILTERS.map((filter) => {
               const selected = activeFilter === filter.id;
@@ -308,7 +358,7 @@ export default function BookingHistory({ onBookingsLoaded }) {
                   role="tab"
                   aria-selected={selected}
                   onClick={() => setActiveFilter(filter.id)}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow ${
+                  className={`px-2.5 sm:px-3 py-2 sm:py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap text-center tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow ${
                     selected
                       ? "bg-white text-brand-black shadow-xs"
                       : "text-muted hover:text-brand-black"
@@ -325,7 +375,7 @@ export default function BookingHistory({ onBookingsLoaded }) {
             onClick={() => fetchBookings(true)}
             disabled={loading || refreshing}
             aria-label="Refresh booking history"
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-brand-black bg-surface-alt hover:bg-black/8 rounded-xl transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow"
+            className="hidden lg:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-brand-black bg-surface-alt hover:bg-black/8 rounded-xl transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow"
           >
             <RefreshCw
               className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`}
@@ -562,6 +612,38 @@ export default function BookingHistory({ onBookingsLoaded }) {
                         </button>
                       )}
 
+                      {isCompleted && (
+                        <button
+                          type="button"
+                          onClick={() => setInvoiceBooking(booking)}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-brand-black border border-black/12 bg-white hover:bg-surface-alt transition-colors rounded-xl whitespace-nowrap shrink-0"
+                        >
+                          <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>GST Invoice</span>
+                        </button>
+                      )}
+
+                      {(isCompleted || isCancelled) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (ticketBookingId === booking.id) {
+                              setTicketBookingId(null);
+                            } else {
+                              setTicketBookingId(booking.id);
+                              setTicketFeedback({ type: "", text: "" });
+                              setTicketCategory(isCompleted ? "damage_claim" : "payment_issue");
+                              setTicketSubject(`Issue with Booking #${booking.id}`);
+                              setTicketDescription("");
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-muted hover:text-brand-black border border-black/10 rounded-xl transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <LifeBuoy className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Help</span>
+                        </button>
+                      )}
+
                       {!isCancelled && (
                         <button
                           type="button"
@@ -574,6 +656,76 @@ export default function BookingHistory({ onBookingsLoaded }) {
                     </div>
                   </div>
                 </div>
+
+                {/* Inline Support / Damage Claim Ticket Form */}
+                {ticketBookingId === booking.id && (
+                  <form
+                    onSubmit={(e) => handleSubmitTicket(e, booking.id)}
+                    className="mt-4 pt-4 border-t border-black/8 space-y-3"
+                  >
+                    <div className="flex items-center justify-between">
+                      <p className="font-display font-bold text-xs text-brand-black">
+                        Report an issue or damage claim — Booking #{booking.id}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setTicketBookingId(null)}
+                        className="text-xs text-muted hover:text-brand-black"
+                      >
+                        Close
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <select
+                        value={ticketCategory}
+                        onChange={(e) => setTicketCategory(e.target.value)}
+                        className="bg-surface-alt rounded-xl px-3 py-2.5 text-xs font-medium text-brand-black outline-none focus:ring-2 focus:ring-brand-yellow"
+                      >
+                        <option value="damage_claim">Damage claim</option>
+                        <option value="payment_issue">Payment / refund issue</option>
+                        <option value="driver_issue">Driver / service issue</option>
+                        <option value="general">General inquiry</option>
+                      </select>
+                      <input
+                        type="text"
+                        required
+                        maxLength={160}
+                        placeholder="Short subject"
+                        value={ticketSubject}
+                        onChange={(e) => setTicketSubject(e.target.value)}
+                        className="sm:col-span-2 bg-surface-alt rounded-xl px-3 py-2.5 text-xs text-brand-black outline-none focus:ring-2 focus:ring-brand-yellow"
+                      />
+                    </div>
+                    <textarea
+                      rows={2}
+                      required
+                      maxLength={1500}
+                      placeholder="Describe the issue clearly (at least 10 characters)..."
+                      value={ticketDescription}
+                      onChange={(e) => setTicketDescription(e.target.value)}
+                      className="w-full bg-surface-alt rounded-xl px-3.5 py-2.5 text-xs text-brand-black outline-none focus:ring-2 focus:ring-brand-yellow resize-none"
+                    />
+                    {ticketFeedback.text && (
+                      <p
+                        className={`text-xs font-medium ${
+                          ticketFeedback.type === "error" ? "text-danger" : "text-success"
+                        }`}
+                      >
+                        {ticketFeedback.text}
+                      </p>
+                    )}
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={ticketSubmitting}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-black text-white text-xs font-display font-bold disabled:opacity-50"
+                      >
+                        {ticketSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                        <span>{ticketSubmitting ? "Submitting..." : "Submit Ticket"}</span>
+                      </button>
+                    </div>
+                  </form>
+                )}
 
                 {/* Inline Cancel Confirmation */}
                 {canCancel && isConfirmingCancel && (
@@ -756,6 +908,11 @@ export default function BookingHistory({ onBookingsLoaded }) {
         bookingId={driverProfileBookingId}
         isOpen={Boolean(driverProfileBookingId)}
         onClose={() => setDriverProfileBookingId(null)}
+      />
+
+      <GstInvoiceModal
+        booking={invoiceBooking}
+        onClose={() => setInvoiceBooking(null)}
       />
     </section>
   );

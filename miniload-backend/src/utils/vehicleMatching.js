@@ -32,6 +32,17 @@ const URBAN_ROAD_FACTOR = 1.25;
 const MIN_BILLABLE_KM = 1;
 const FRAGILE_SURCHARGE = 50;
 export const STOP_HANDLING_FEE = 40;
+export const LOADING_HELP_FEE = 150;
+export const NIGHT_SURGE_RATE = 0.15;
+
+export const isNightSurgeWindowIst = (dateInput = new Date()) => {
+  const dt = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (Number.isNaN(dt.getTime())) return false;
+  // Convert UTC timestamp to IST (UTC+5:30)
+  const istMinutes = (dt.getUTCHours() * 60 + dt.getUTCMinutes() + 330) % 1440;
+  const istHour = Math.floor(istMinutes / 60);
+  return istHour >= 22 || istHour < 6;
+};
 
 const haversineStraightKm = (lat1, lng1, lat2, lng2) => {
   const toRad = (deg) => (deg * Math.PI) / 180;
@@ -45,6 +56,29 @@ const haversineStraightKm = (lat1, lng1, lat2, lng2) => {
       Math.sin(dLng / 2) ** 2;
 
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+};
+
+export const calculateStraightDistanceKm = (
+  lat1Input,
+  lng1Input,
+  lat2Input,
+  lng2Input
+) => {
+  const lat1 = Number(lat1Input);
+  const lng1 = Number(lng1Input);
+  const lat2 = Number(lat2Input);
+  const lng2 = Number(lng2Input);
+
+  if (
+    !Number.isFinite(lat1) ||
+    !Number.isFinite(lng1) ||
+    !Number.isFinite(lat2) ||
+    !Number.isFinite(lng2)
+  ) {
+    return null;
+  }
+
+  return haversineStraightKm(lat1, lng1, lat2, lng2);
 };
 
 export const calculateDistanceKm = (
@@ -112,7 +146,8 @@ export const calculateFareBreakdown = (
   weight,
   isFragile,
   distanceKm = null,
-  stopCount = 0
+  stopCount = 0,
+  options = {}
 ) => {
   const billableKm =
     Number.isFinite(Number(distanceKm)) && Number(distanceKm) > 0
@@ -126,8 +161,21 @@ export const calculateFareBreakdown = (
   const weightCharge = Math.round(weight * vehicle.perKgRate);
   const fragileCharge = isFragile ? FRAGILE_SURCHARGE : 0;
   const multiStopCharge = validStops * STOP_HANDLING_FEE;
-  const estimatedFare =
+  const loadingHelpFee = options?.loadingHelp ? LOADING_HELP_FEE : 0;
+  const tollCharge = Math.max(0, Math.round(Number(options?.tollCharge) || 0));
+
+  const subtotalBeforeSurge =
     baseFare + distanceCharge + weightCharge + fragileCharge + multiStopCharge;
+  const applyNightSurge =
+    options?.nightSurge !== undefined
+      ? Boolean(options.nightSurge)
+      : isNightSurgeWindowIst();
+  const nightSurge = applyNightSurge
+    ? Math.round(subtotalBeforeSurge * NIGHT_SURGE_RATE)
+    : 0;
+
+  const estimatedFare =
+    subtotalBeforeSurge + loadingHelpFee + tollCharge + nightSurge;
 
   return {
     distanceKm: billableKm,
@@ -137,6 +185,9 @@ export const calculateFareBreakdown = (
     fragileCharge,
     stopCount: validStops,
     multiStopCharge,
+    loadingHelpFee,
+    tollCharge,
+    nightSurge,
     estimatedFare,
   };
 };
@@ -146,9 +197,10 @@ export const calculateFare = (
   weight,
   isFragile,
   distanceKm = null,
-  stopCount = 0
+  stopCount = 0,
+  options = {}
 ) => {
-  return calculateFareBreakdown(vehicle, weight, isFragile, distanceKm, stopCount)
+  return calculateFareBreakdown(vehicle, weight, isFragile, distanceKm, stopCount, options)
     .estimatedFare;
 };
 
@@ -156,7 +208,8 @@ export const getVehicleOptionsWithFare = (
   weight,
   isFragile,
   distanceKm = null,
-  stopCount = 0
+  stopCount = 0,
+  options = {}
 ) => {
   const suitable = getSuitableVehicles(weight, isFragile);
 
@@ -167,7 +220,8 @@ export const getVehicleOptionsWithFare = (
         weight,
         isFragile,
         distanceKm,
-        stopCount
+        stopCount,
+        options
       );
       return {
         ...v,

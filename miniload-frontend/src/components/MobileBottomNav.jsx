@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import {
   ClipboardList,
   Home,
+  Info,
   LogIn,
   ShieldCheck,
   Smartphone,
@@ -34,6 +35,7 @@ export default function MobileBottomNav() {
     items = [
       { key: 'home', label: 'Home', to: '/', icon: Home },
       { key: 'book', label: 'Book', to: '/booking', icon: Truck },
+      { key: 'about', label: 'About', to: '/about', icon: Info },
       { key: 'login', label: 'Login', to: '/login', icon: LogIn },
       !isInstalled
         ? { key: 'install', label: 'Get App', onClick: handleInstallAction, icon: Smartphone }
@@ -42,7 +44,8 @@ export default function MobileBottomNav() {
   } else if (user.role === 'driver') {
     items = [
       { key: 'home', label: 'Home', to: '/', icon: Home },
-      { key: 'driver', label: 'Driver Hub', to: '/dashboard/driver', icon: Truck },
+      { key: 'driver', label: 'Driver', to: '/dashboard/driver', icon: Truck },
+      { key: 'about', label: 'About', to: '/about', icon: Info },
       !isInstalled
         ? { key: 'install', label: 'Get App', onClick: handleInstallAction, icon: Smartphone }
         : null,
@@ -51,6 +54,7 @@ export default function MobileBottomNav() {
     items = [
       { key: 'home', label: 'Home', to: '/', icon: Home },
       { key: 'admin', label: 'Admin', to: '/dashboard/admin', icon: ShieldCheck },
+      { key: 'about', label: 'About', to: '/about', icon: Info },
       !isInstalled
         ? { key: 'install', label: 'Get App', onClick: handleInstallAction, icon: Smartphone }
         : null,
@@ -58,8 +62,9 @@ export default function MobileBottomNav() {
   } else {
     items = [
       { key: 'home', label: 'Home', to: '/', icon: Home },
-      { key: 'book', label: 'Book Truck', to: '/booking', icon: Truck },
-      { key: 'trips', label: 'My Trips', to: '/dashboard/user', icon: ClipboardList },
+      { key: 'book', label: 'Book', to: '/booking', icon: Truck },
+      { key: 'trips', label: 'Trips', to: '/dashboard/user', icon: ClipboardList },
+      { key: 'about', label: 'About', to: '/about', icon: Info },
       !isInstalled
         ? { key: 'install', label: 'Get App', onClick: handleInstallAction, icon: Smartphone }
         : null,
@@ -100,7 +105,7 @@ export default function MobileBottomNav() {
                   aria-hidden="true"
                 />
                 <span
-                  className={`text-[11px] font-semibold tracking-tight ${
+                  className={`text-[11px] font-semibold tracking-tight whitespace-nowrap truncate max-w-full px-0.5 ${
                     isActive ? 'text-brand-black' : 'text-muted'
                   }`}
                 >

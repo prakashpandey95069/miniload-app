@@ -1,3 +1,4 @@
+import { apiFetch } from '../utils/errorMessages';
 /* global __GOOGLE_MAPS_API_KEY__ */
 import { getApiUrl } from './config';
 import { buildAuthHeaders, getAccessToken } from './sessionStore';
@@ -51,7 +52,7 @@ export const getRoute = async ({
   const url =
     `${OSRM_URL}/${coordinates}?${params.toString()}`;
 
-  const response = await fetch(url);
+  const response = await apiFetch(url);
 
   let data;
 
@@ -129,7 +130,7 @@ export const getMapsConfig = async () => {
   cachedMapsConfigPromise = (async () => {
     const token = getAccessToken();
     try {
-      const res = await fetch(`${ROUTES_API_URL}/config`, {
+      const res = await apiFetch(`${ROUTES_API_URL}/config`, {
         credentials: 'include',
         headers: token ? buildAuthHeaders() : { 'X-Requested-With': 'XMLHttpRequest' },
       });
@@ -175,7 +176,7 @@ export const optimizeRouteViaServer = async ({
     throw new Error('Authentication required for route optimization.');
   }
 
-  const res = await fetch(`${ROUTES_API_URL}/optimize`, {
+  const res = await apiFetch(`${ROUTES_API_URL}/optimize`, {
     method: 'POST',
     credentials: 'include',
     headers: buildAuthHeaders({
@@ -194,12 +195,18 @@ export const optimizeRouteViaServer = async ({
 
   const data = await res.json().catch(() => ({}));
 
-  if (res.status === 429 || data?.quotaExceeded) {
+  if (data?.quotaExceeded) {
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
     }
     throw new Error(
       data?.message || 'Google Maps API daily quota exceeded.'
+    );
+  }
+
+  if (res.status === 429) {
+    throw new Error(
+      data?.message || 'Too many requests. Please slow down and try again shortly.'
     );
   }
 

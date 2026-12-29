@@ -97,7 +97,7 @@ const isQuotaError = (err) => {
     msg.includes('OVER_QUERY_LIMIT') ||
     msg.includes('RESOURCE_EXHAUSTED') ||
     msg.includes('QuotaExceeded') ||
-    msg.includes('429')
+    msg.includes('OverQuotaMapError')
   );
 };
 
@@ -540,6 +540,7 @@ export default function DriverRouteOptimizer({
   const isTrackingViewer = viewerRole === 'customer' || viewerRole === 'admin';
   const [mapsApiKey, setMapsApiKey] = useState('');
   const [configLoaded, setConfigLoaded] = useState(false);
+  const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
 
   const [showTrafficLayer, setShowTrafficLayer] = useState(true);
   const [mapStyle, setMapStyle] = useState('roadmap');
@@ -554,6 +555,12 @@ export default function DriverRouteOptimizer({
   const [routeError, setRouteError] = useState('');
   const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
   const [showSteps, setShowSteps] = useState(false);
+
+  useEffect(() => {
+    const onQuotaExceeded = () => setMapsQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', onQuotaExceeded);
+    return () => window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -738,7 +745,7 @@ export default function DriverRouteOptimizer({
 
   if (!trip) return null;
 
-  if (configLoaded && !mapsApiKey) {
+  if ((configLoaded && !mapsApiKey) || mapsQuotaExceeded) {
     return (
       <KeylessRouteFallback
         trip={trip}

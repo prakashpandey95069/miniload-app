@@ -8,6 +8,7 @@ import {
   acceptBooking,
   updateStatus,
   cancelBooking,
+  driverCancelBooking,
   getMyDriverBookings,
   getBookingByIdController,
   getBookingDriverProfile,
@@ -152,6 +153,14 @@ router.patch(
   authorizeRoles('driver'),
   requireVerifiedDriver,
   updateStatus
+);
+
+router.patch(
+  '/:id/driver-cancel',
+  authenticateUser,
+  authorizeRoles('driver'),
+  requireVerifiedDriver,
+  driverCancelBooking
 );
 
 // ==================================================

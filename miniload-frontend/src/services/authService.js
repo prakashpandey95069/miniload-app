@@ -1,3 +1,4 @@
+import { apiFetch } from '../utils/errorMessages';
 import { getApiUrl } from './config';
 import { buildAuthHeaders, setAccessToken } from './sessionStore';
 
@@ -12,7 +13,7 @@ const parseJsonSafe = async (res) => {
 };
 
 export const registerUser = async (userData) => {
-  const res = await fetch(`${API_BASE_URL}/register`, {
+  const res = await apiFetch(`${API_BASE_URL}/register`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
@@ -26,9 +27,46 @@ export const registerUser = async (userData) => {
   return data;
 };
 
+export const getAdminRegisterStatus = async () => {
+  const res = await apiFetch(`${API_BASE_URL}/admin/register-status`, {
+    method: 'GET',
+    credentials: 'include',
+    cache: 'no-store',
+  });
+
+  const data = await parseJsonSafe(res);
+  if (!res.ok) {
+    throw new Error(data.message || 'Unable to check admin registration status');
+  }
+  return {
+    enabled: Boolean(data.enabled),
+    emailRestricted: Boolean(data.emailRestricted),
+  };
+};
+
+export const registerAdmin = async ({ name, email, phone, password, adminSecret }) => {
+  const res = await apiFetch(`${API_BASE_URL}/admin/register`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, email, phone, password, adminSecret }),
+  });
+
+  const data = await parseJsonSafe(res);
+  if (!res.ok) {
+    const err = new Error(data.message || 'Admin registration failed');
+    err.status = res.status;
+    if (data.retryAfterSeconds) {
+      err.retryAfterSeconds = Number(data.retryAfterSeconds);
+    }
+    throw err;
+  }
+  return data;
+};
+
 export const loginUser = async ({ identifier, email, password, rememberMe = true }) => {
   const loginIdentifier = (identifier ?? email ?? '').trim();
-  const res = await fetch(`${API_BASE_URL}/login`, {
+  const res = await apiFetch(`${API_BASE_URL}/login`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
@@ -61,7 +99,7 @@ export const restoreSession = async (fallbackBearerToken = null) => {
   }
 
   try {
-    const res = await fetch(`${API_BASE_URL}/session`, {
+    const res = await apiFetch(`${API_BASE_URL}/session`, {
       method: 'GET',
       credentials: 'include',
       cache: 'no-store',
@@ -87,7 +125,7 @@ export const restoreSession = async (fallbackBearerToken = null) => {
 };
 
 export const logoutSession = async () => {
-  await fetch(`${API_BASE_URL}/logout`, {
+  await apiFetch(`${API_BASE_URL}/logout`, {
     method: 'POST',
     credentials: 'include',
     headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
@@ -95,7 +133,7 @@ export const logoutSession = async () => {
 };
 
 export const logoutAllSessions = async () => {
-  const res = await fetch(`${API_BASE_URL}/logout-all`, {
+  const res = await apiFetch(`${API_BASE_URL}/logout-all`, {
     method: 'POST',
     credentials: 'include',
     headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
@@ -109,7 +147,7 @@ export const logoutAllSessions = async () => {
 };
 
 export const changePassword = async ({ currentPassword, newPassword }) => {
-  const res = await fetch(`${API_BASE_URL}/change-password`, {
+  const res = await apiFetch(`${API_BASE_URL}/change-password`, {
     method: 'POST',
     credentials: 'include',
     headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
@@ -128,7 +166,7 @@ export const changePassword = async ({ currentPassword, newPassword }) => {
 };
 
 export const requestPasswordReset = async ({ identifier }) => {
-  const res = await fetch(`${API_BASE_URL}/forgot-password`, {
+  const res = await apiFetch(`${API_BASE_URL}/forgot-password`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
@@ -152,7 +190,7 @@ export const resetPassword = async ({
   code,
   newPassword,
 }) => {
-  const res = await fetch(`${API_BASE_URL}/reset-password`, {
+  const res = await apiFetch(`${API_BASE_URL}/reset-password`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
@@ -176,7 +214,7 @@ export const resetPassword = async ({
 };
 
 export const getRecoveryCodesSummary = async () => {
-  const res = await fetch(`${API_BASE_URL}/recovery-codes`, {
+  const res = await apiFetch(`${API_BASE_URL}/recovery-codes`, {
     method: 'GET',
     credentials: 'include',
     headers: buildAuthHeaders(),
@@ -190,7 +228,7 @@ export const getRecoveryCodesSummary = async () => {
 };
 
 export const regenerateRecoveryCodes = async ({ currentPassword }) => {
-  const res = await fetch(`${API_BASE_URL}/recovery-codes/regenerate`, {
+  const res = await apiFetch(`${API_BASE_URL}/recovery-codes/regenerate`, {
     method: 'POST',
     credentials: 'include',
     headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
@@ -205,7 +243,7 @@ export const regenerateRecoveryCodes = async ({ currentPassword }) => {
 };
 
 export const getMyProfile = async () => {
-  const res = await fetch(`${API_BASE_URL}/me`, {
+  const res = await apiFetch(`${API_BASE_URL}/me`, {
     method: 'GET',
     credentials: 'include',
     headers: buildAuthHeaders(),

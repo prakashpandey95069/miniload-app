@@ -1,3 +1,4 @@
+import { apiFetch } from '../utils/errorMessages';
 import { getApiUrl } from './config';
 import { buildAuthHeaders } from './sessionStore';
 
@@ -28,7 +29,7 @@ export const urlBase64ToUint8Array = (base64String) => {
 };
 
 export const fetchVapidPublicKey = async () => {
-  const res = await fetch(`${API_URL}/vapid-public-key`, {
+  const res = await apiFetch(`${API_URL}/vapid-public-key`, {
     method: 'GET',
     headers: getAuthHeaders(),
   });
@@ -36,7 +37,7 @@ export const fetchVapidPublicKey = async () => {
 };
 
 export const fetchNotifications = async (limit = 30) => {
-  const res = await fetch(`${API_URL}?limit=${encodeURIComponent(limit)}`, {
+  const res = await apiFetch(`${API_URL}?limit=${encodeURIComponent(limit)}`, {
     method: 'GET',
     headers: getAuthHeaders(),
   });
@@ -44,7 +45,7 @@ export const fetchNotifications = async (limit = 30) => {
 };
 
 export const savePushSubscription = async (subscription) => {
-  const res = await fetch(`${API_URL}/subscribe`, {
+  const res = await apiFetch(`${API_URL}/subscribe`, {
     method: 'POST',
     headers: getAuthHeaders(),
     body: JSON.stringify({ subscription }),
@@ -53,7 +54,7 @@ export const savePushSubscription = async (subscription) => {
 };
 
 export const removePushSubscription = async (endpoint) => {
-  const res = await fetch(`${API_URL}/unsubscribe`, {
+  const res = await apiFetch(`${API_URL}/unsubscribe`, {
     method: 'POST',
     headers: getAuthHeaders(),
     body: JSON.stringify({ endpoint }),
@@ -62,7 +63,7 @@ export const removePushSubscription = async (endpoint) => {
 };
 
 export const markNotificationReadApi = async (notificationId) => {
-  const res = await fetch(`${API_URL}/${notificationId}/read`, {
+  const res = await apiFetch(`${API_URL}/${notificationId}/read`, {
     method: 'PATCH',
     headers: getAuthHeaders(),
   });
@@ -70,7 +71,7 @@ export const markNotificationReadApi = async (notificationId) => {
 };
 
 export const markAllNotificationsReadApi = async () => {
-  const res = await fetch(`${API_URL}/read-all`, {
+  const res = await apiFetch(`${API_URL}/read-all`, {
     method: 'PATCH',
     headers: getAuthHeaders(),
   });
@@ -78,7 +79,7 @@ export const markAllNotificationsReadApi = async () => {
 };
 
 export const sendTestNotificationApi = async () => {
-  const res = await fetch(`${API_URL}/test`, {
+  const res = await apiFetch(`${API_URL}/test`, {
     method: 'POST',
     headers: getAuthHeaders(),
   });
@@ -86,7 +87,7 @@ export const sendTestNotificationApi = async () => {
 };
 
 export const fetchNotificationPreferences = async () => {
-  const res = await fetch(`${API_URL}/preferences`, {
+  const res = await apiFetch(`${API_URL}/preferences`, {
     method: 'GET',
     headers: getAuthHeaders(),
   });
@@ -94,7 +95,7 @@ export const fetchNotificationPreferences = async () => {
 };
 
 export const updateNotificationPreferencesApi = async (preferences) => {
-  const res = await fetch(`${API_URL}/preferences`, {
+  const res = await apiFetch(`${API_URL}/preferences`, {
     method: 'PATCH',
     headers: getAuthHeaders(),
     body: JSON.stringify({ preferences }),

@@ -230,6 +230,11 @@ export default function Register() {
             Login
           </Link>
         </p>
+        <p className="text-center text-xs text-muted/80 mt-2">
+          <Link to="/admin/register" className="hover:text-brand-black hover:underline">
+            Admin registration
+          </Link>
+        </p>
       </div>
     </div>
   );
