@@ -28,6 +28,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
 import { useTheme } from '../context/ThemeContext';
+import LanguageSelector from './LanguageSelector';
 import {
   changePassword,
   getRecoveryCodesSummary,
@@ -486,6 +487,11 @@ export default function ProfileNotificationSettings() {
             Test Pickup Alert
           </button>
         </div>
+      </div>
+
+      {/* Regional Indian Language Section */}
+      <div className="px-5 sm:px-6 py-4 border-b border-black/8">
+        <LanguageSelector variant="grid" />
       </div>
 
       {/* Appearance Theme Toggle */}

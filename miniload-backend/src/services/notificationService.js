@@ -110,6 +110,30 @@ export const EVENT_ALERT_PROFILES = {
     channel: 'test-alerts',
     actions: [{ action: 'open', title: 'Open MiniLoad' }],
   },
+  return_offer_received: {
+    soundUrl: '/sounds/new-ride.wav',
+    vibrate: [400, 150, 400, 150, 600],
+    requireInteraction: true,
+    urgency: 'high',
+    channel: 'return-load-offers',
+    actions: [{ action: 'open', title: 'View & Respond Offer' }],
+  },
+  return_offer_countered: {
+    soundUrl: '/sounds/driver-assigned.wav',
+    vibrate: [220, 100, 220],
+    requireInteraction: true,
+    urgency: 'high',
+    channel: 'return-load-offers',
+    actions: [{ action: 'open', title: 'Review Counter Offer' }],
+  },
+  return_offer_accepted: {
+    soundUrl: '/sounds/ride-delivered.wav',
+    vibrate: [150, 80, 150, 80, 350],
+    requireInteraction: true,
+    urgency: 'high',
+    channel: 'return-load-deals',
+    actions: [{ action: 'open', title: 'View Confirmed Deal' }],
+  },
 };
 
 const DEFAULT_ALERT_PROFILE = {

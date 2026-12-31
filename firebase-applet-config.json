@@ -3,6 +3,7 @@
   "appId": "1:440558333342:web:5530dae77bfd3fe765ba8f",
   "apiKey": "AIzaSyCnrqpEg1GJWK0f0gZyM2n4CbD6Zl4zjnQ",
   "authDomain": "robotic-inverter-1drm3.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-miniloadapp-e7de7e66-2284-4685-9c90-a1fb863252c0",
   "storageBucket": "robotic-inverter-1drm3.firebasestorage.app",
   "messagingSenderId": "440558333342",
   "measurementId": "",

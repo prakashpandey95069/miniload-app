@@ -428,3 +428,71 @@ export const supportTickets = pgTable(
   ]
 );
 
+// --------------------------------------------------
+// LONG-ROUTE RETURN TRUCKS (Empty Backhaul Availability)
+// --------------------------------------------------
+export const returnTrucks = pgTable(
+  'return_trucks',
+  {
+    id: serial('id').primaryKey(),
+    ownerUserId: integer('owner_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    ownerName: varchar('owner_name', { length: 120 }).notNull(),
+    vehicleType: varchar('vehicle_type', { length: 32 }).notNull(),
+    truckNumber: varchar('truck_number', { length: 32 }).notNull(),
+    capacityTons: doublePrecision('capacity_tons').notNull(),
+    originCity: varchar('origin_city', { length: 80 }).notNull(),
+    destinationCity: varchar('destination_city', { length: 80 }).notNull(),
+    availableFrom: timestamp('available_from').notNull(),
+    standardMarketRate: integer('standard_market_rate').notNull(),
+    currentAskRate: integer('current_ask_rate').notNull(),
+    minExpectedRate: integer('min_expected_rate').notNull(),
+    isUrgentEmpty: boolean('is_urgent_empty').notNull().default(false),
+    notes: text('notes'),
+    status: varchar('status', { length: 24 }).notNull().default('open'),
+    acceptedOfferId: integer('accepted_offer_id'),
+    createdAt: timestamp('created_at').defaultNow(),
+    updatedAt: timestamp('updated_at').defaultNow(),
+  },
+  (table) => [
+    index('idx_return_trucks_route_status').on(
+      table.originCity,
+      table.destinationCity,
+      table.status
+    ),
+    index('idx_return_trucks_owner_created').on(table.ownerUserId, table.createdAt),
+  ]
+);
+
+// --------------------------------------------------
+// RETURN LOAD OFFERS (Reverse Bidding & Discount Negotiation)
+// --------------------------------------------------
+export const returnLoadOffers = pgTable(
+  'return_load_offers',
+  {
+    id: serial('id').primaryKey(),
+    returnTruckId: integer('return_truck_id')
+      .notNull()
+      .references(() => returnTrucks.id, { onDelete: 'cascade' }),
+    shipperUserId: integer('shipper_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    companyName: varchar('company_name', { length: 120 }).notNull(),
+    goodsDescription: varchar('goods_description', { length: 200 }).notNull(),
+    weightTons: doublePrecision('weight_tons').notNull(),
+    offeredRate: integer('offered_rate').notNull(),
+    counterRate: integer('counter_rate'),
+    message: text('message'),
+    status: varchar('status', { length: 24 }).notNull().default('pending'),
+    createdAt: timestamp('created_at').defaultNow(),
+    updatedAt: timestamp('updated_at').defaultNow(),
+  },
+  (table) => [
+    index('idx_return_load_offers_truck_status').on(table.returnTruckId, table.status),
+    index('idx_return_load_offers_shipper_created').on(
+      table.shipperUserId,
+      table.createdAt
+    ),
+  ]
+);

@@ -7,13 +7,14 @@ export default function Register() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const initialRefCode = (searchParams.get('ref') || '').trim().toUpperCase().slice(0, 16);
+  const initialRole = searchParams.get('role') === 'driver' ? 'driver' : 'customer';
 
   const [formData, setFormData] = useState({
     name: '',
     email: '',
     phone: '',
     password: '',
-    role: 'customer',
+    role: initialRole,
     referralCode: initialRefCode,
   });
   const [error, setError] = useState('');

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
+  ArrowLeftRight,
   ClipboardList,
   Home,
   Info,
@@ -8,15 +9,16 @@ import {
   ShieldCheck,
   Smartphone,
   Truck,
-  UserPlus,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { PWAInstallModal } from './PWAInstallButton';
 
 export default function MobileBottomNav() {
   const location = useLocation();
   const { user } = useAuth();
+  const { t } = useLanguage();
   const { isInstalled, isInstallable, install } = usePWAInstall();
   const [showInstallModal, setShowInstallModal] = useState(false);
 
@@ -33,42 +35,37 @@ export default function MobileBottomNav() {
 
   if (!user) {
     items = [
-      { key: 'home', label: 'Home', to: '/', icon: Home },
-      { key: 'book', label: 'Book', to: '/booking', icon: Truck },
-      { key: 'about', label: 'About', to: '/about', icon: Info },
-      { key: 'login', label: 'Login', to: '/login', icon: LogIn },
-      !isInstalled
-        ? { key: 'install', label: 'Get App', onClick: handleInstallAction, icon: Smartphone }
-        : { key: 'register', label: 'Register', to: '/register', icon: UserPlus },
+      { key: 'home', label: t('nav_home'), to: '/', icon: Home },
+      { key: 'return', label: t('nav_return_loads'), to: '/return-loads', icon: ArrowLeftRight },
+      { key: 'book', label: t('nav_book'), to: '/booking', icon: Truck },
+      { key: 'about', label: t('nav_about'), to: '/about', icon: Info },
+      { key: 'login', label: t('nav_login'), to: '/login', icon: LogIn },
     ];
   } else if (user.role === 'driver') {
     items = [
-      { key: 'home', label: 'Home', to: '/', icon: Home },
-      { key: 'driver', label: 'Driver', to: '/dashboard/driver', icon: Truck },
-      { key: 'about', label: 'About', to: '/about', icon: Info },
+      { key: 'home', label: t('nav_home'), to: '/', icon: Home },
+      { key: 'return', label: t('nav_return_loads'), to: '/return-loads', icon: ArrowLeftRight },
+      { key: 'driver', label: t('nav_driver'), to: '/dashboard/driver', icon: Truck },
+      { key: 'about', label: t('nav_about'), to: '/about', icon: Info },
       !isInstalled
         ? { key: 'install', label: 'Get App', onClick: handleInstallAction, icon: Smartphone }
         : null,
     ].filter(Boolean);
   } else if (user.role === 'admin') {
     items = [
-      { key: 'home', label: 'Home', to: '/', icon: Home },
-      { key: 'admin', label: 'Admin', to: '/dashboard/admin', icon: ShieldCheck },
-      { key: 'about', label: 'About', to: '/about', icon: Info },
-      !isInstalled
-        ? { key: 'install', label: 'Get App', onClick: handleInstallAction, icon: Smartphone }
-        : null,
-    ].filter(Boolean);
+      { key: 'home', label: t('nav_home'), to: '/', icon: Home },
+      { key: 'return', label: t('nav_return_loads'), to: '/return-loads', icon: ArrowLeftRight },
+      { key: 'admin', label: t('nav_admin'), to: '/dashboard/admin', icon: ShieldCheck },
+      { key: 'about', label: t('nav_about'), to: '/about', icon: Info },
+    ];
   } else {
     items = [
-      { key: 'home', label: 'Home', to: '/', icon: Home },
-      { key: 'book', label: 'Book', to: '/booking', icon: Truck },
-      { key: 'trips', label: 'Trips', to: '/dashboard/user', icon: ClipboardList },
-      { key: 'about', label: 'About', to: '/about', icon: Info },
-      !isInstalled
-        ? { key: 'install', label: 'Get App', onClick: handleInstallAction, icon: Smartphone }
-        : null,
-    ].filter(Boolean);
+      { key: 'home', label: t('nav_home'), to: '/', icon: Home },
+      { key: 'return', label: t('nav_return_loads'), to: '/return-loads', icon: ArrowLeftRight },
+      { key: 'book', label: t('nav_book'), to: '/booking', icon: Truck },
+      { key: 'trips', label: t('nav_trips'), to: '/dashboard/user', icon: ClipboardList },
+      { key: 'about', label: t('nav_about'), to: '/about', icon: Info },
+    ];
   }
 
   return (

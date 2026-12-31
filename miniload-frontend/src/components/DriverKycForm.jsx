@@ -17,6 +17,11 @@ const VEHICLE_OPTIONS = [
   { value: 'e_rickshaw', label: 'E-Rickshaw Loader (up to 300 kg)' },
   { value: 'tata_ace', label: 'Tata Ace / Chota Hathi (up to 750 kg)' },
   { value: 'pickup_8ft', label: 'Pickup 8ft Truck (up to 1200 kg)' },
+  { value: 'canter_14ft', label: '14ft Canter Truck (up to 4 MT)' },
+  { value: 'truck_20ft', label: '20ft–22ft Closed Truck (up to 10 MT)' },
+  { value: 'container_32ft', label: '32ft Container SXL/MXL (up to 18 MT)' },
+  { value: 'open_10_wheeler', label: '10–12 Wheeler Open Truck (up to 25 MT)' },
+  { value: 'trailer_40ft', label: '40ft Flatbed / Semi Trailer (up to 35 MT)' },
 ];
 
 const ID_PROOF_OPTIONS = [

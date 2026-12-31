@@ -18,6 +18,7 @@ import addressRoutes from './routes/addressRoutes.js';
 import graphqlRoutes from './routes/graphqlRoutes.js';
 import systemRoutes from './routes/systemRoutes.js';
 import ticketRoutes from './routes/ticketRoutes.js';
+import returnLoadRoutes from './routes/returnLoadRoutes.js';
 import { handleRazorpayWebhook } from './controllers/paymentController.js';
 import {
   createRateLimiter,
@@ -129,6 +130,7 @@ app.use('/api/addresses', apiLimiter, addressRoutes);
 app.use('/api/graphql', apiLimiter, graphqlRoutes);
 app.use('/api/system', systemRoutes);
 app.use('/api/tickets', apiLimiter, ticketRoutes);
+app.use('/api/return-loads', apiLimiter, returnLoadRoutes);
 
 // Serve built frontend static assets and SPA fallback
 if (fs.existsSync(frontendDistPath)) {

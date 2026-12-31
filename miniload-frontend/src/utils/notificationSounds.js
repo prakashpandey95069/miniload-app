@@ -89,6 +89,35 @@ export const NOTIFICATION_SOUND_MAP = {
       { freq: 880, start: 0.48, dur: 0.22 },
     ],
   },
+  return_offer_received: {
+    url: '/sounds/new-ride.wav',
+    label: 'Return Load Offer',
+    vibrate: [400, 150, 400, 150, 600],
+    notes: [
+      { freq: 880, start: 0, dur: 0.2 },
+      { freq: 1175, start: 0.24, dur: 0.2 },
+      { freq: 1319, start: 0.56, dur: 0.28 },
+    ],
+  },
+  return_offer_countered: {
+    url: '/sounds/driver-assigned.wav',
+    label: 'Counter Offer',
+    vibrate: [220, 100, 220],
+    notes: [
+      { freq: 783.99, start: 0, dur: 0.24 },
+      { freq: 659.25, start: 0.24, dur: 0.34 },
+    ],
+  },
+  return_offer_accepted: {
+    url: '/sounds/ride-delivered.wav',
+    label: 'Deal Confirmed',
+    vibrate: [150, 80, 150, 80, 350],
+    notes: [
+      { freq: 523.25, start: 0, dur: 0.15 },
+      { freq: 659.25, start: 0.13, dur: 0.15 },
+      { freq: 1046.5, start: 0.3, dur: 0.4 },
+    ],
+  },
 };
 
 const DEFAULT_SOUND = NOTIFICATION_SOUND_MAP.driver_assigned;

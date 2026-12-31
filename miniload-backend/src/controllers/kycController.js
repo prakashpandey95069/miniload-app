@@ -1,6 +1,15 @@
 import { getDriverKycByDriverId, upsertDriverKyc } from '../models/kycModel.js';
 
-const ALLOWED_VEHICLE_TYPES = ['e_rickshaw', 'tata_ace', 'pickup_8ft'];
+const ALLOWED_VEHICLE_TYPES = [
+  'e_rickshaw',
+  'tata_ace',
+  'pickup_8ft',
+  'canter_14ft',
+  'truck_20ft',
+  'container_32ft',
+  'open_10_wheeler',
+  'trailer_40ft',
+];
 const ALLOWED_ID_PROOFS = ['aadhaar', 'pan', 'voter_id'];
 const SAFE_IMAGE_DATA_URL_REGEX =
   /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/;

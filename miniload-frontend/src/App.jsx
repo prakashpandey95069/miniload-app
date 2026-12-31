@@ -10,6 +10,7 @@ import Tracking from './pages/Tracking';
 import SharedTracking from './pages/SharedTracking';
 import SystemArchitecture from './pages/SystemArchitecture';
 import About from './pages/About';
+import ReturnLoads from './pages/ReturnLoads';
 import Navbar from './components/Navbar';
 import UserDashboard from './pages/dashboard/UserDashboard';
 import DriverDashboard from './pages/dashboard/DriverDashboard';
@@ -22,6 +23,7 @@ import ErrorBoundary from './components/ErrorBoundary';
 import { AuthProvider } from './context/AuthContext';
 import { NotificationProvider } from './context/NotificationContext';
 import { ThemeProvider } from './context/ThemeContext';
+import { LanguageProvider } from './context/LanguageContext';
 
 function App() {
   const [mapsQuotaReached, setMapsQuotaReached] = useState(false);
@@ -35,10 +37,11 @@ function App() {
 
   return (
     <ThemeProvider>
-      <AuthProvider>
-        <Router>
-          <NotificationProvider>
-            <div className="min-h-screen bg-surface text-brand-black transition-colors duration-200 pb-20 md:pb-0">
+      <LanguageProvider>
+        <AuthProvider>
+          <Router>
+            <NotificationProvider>
+              <div className="min-h-screen bg-surface text-brand-black transition-colors duration-200 pb-20 md:pb-0">
               {mapsQuotaReached && !quotaBannerDismissed && (
                 <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2 text-xs md:text-sm flex items-center justify-center gap-3">
                   <span className="text-center">
@@ -67,6 +70,7 @@ function App() {
               <ErrorBoundary>
                 <Routes>
                   <Route path="/" element={<Home />} />
+                  <Route path="/return-loads" element={<ReturnLoads />} />
                   <Route path="/about" element={<About />} />
                   <Route path="/architecture" element={<SystemArchitecture />} />
                   <Route
@@ -125,6 +129,7 @@ function App() {
           </NotificationProvider>
         </Router>
       </AuthProvider>
+      </LanguageProvider>
     </ThemeProvider>
   );
 }
