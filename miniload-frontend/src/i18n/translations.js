@@ -30,7 +30,16 @@ const EN = {
   // Home Hero
   hero_title: 'Move local or highway cargo, save maximum profit.',
   hero_subtitle:
-    'Book instant mini-trucks locally or grab discounted empty return trucks & trailers on interstate routes like Gorakhpur → Bangalore.',
+    'Book a mini-truck in your city, or send goods cheaply on trucks returning empty.',
+  hero_driver_title: 'Never drive back empty. Earn on every return km.',
+  hero_driver_subtitle:
+    'Post your empty return route, get direct load offers from companies, and recover your diesel and toll cost.',
+  hero_switch_to_driver: 'Truck owner or driver? See your benefits',
+  hero_switch_to_shipper: 'Sending goods? Switch to shipper view',
+  hero_driver_card_title: 'Turn your empty return trip into profit.',
+  hero_driver_card_desc:
+    'Get instant nearby city loads on your phone, or list your empty highway truck so verified transport companies send you return offers directly. Your minimum rate stays private.',
+  hero_driver_deals_cta: 'My deals & bids',
   hero_tab_local: 'Local Booking',
   hero_tab_long: 'Long Route / Return',
   hero_quick_book: 'Quick Book',
@@ -186,7 +195,16 @@ const HI = {
 
   hero_title: 'लोकल हो या लॉन्ग रूट, हर ट्रिप पर ज्यादा मुनाफा बचाएं।',
   hero_subtitle:
-    'तुरंत मिनी-ट्रक बुक करें या गोरखपुर → बैंगलोर जैसे लंबे रूट पर खाली लौटने वाले ट्रक और ट्रेलर सस्ते किराए में बुक करें।',
+    'अपने शहर में मिनी-ट्रक बुक करें, या खाली लौटते ट्रकों में सस्ते में माल भेजें।',
+  hero_driver_title: 'गाड़ी खाली मत लौटाएं। हर वापसी किलोमीटर पर कमाई करें।',
+  hero_driver_subtitle:
+    'अपना खाली वापसी रूट डालें, सीधे कंपनियों से लोड ऑफर पाएं और डीजल व टोल का खर्च निकालें।',
+  hero_switch_to_driver: 'ट्रक मालिक या ड्राइवर हैं? अपने फायदे देखें',
+  hero_switch_to_shipper: 'माल भेजना है? ग्राहक व्यू पर जाएं',
+  hero_driver_card_title: 'खाली वापसी ट्रिप को मुनाफे में बदलें।',
+  hero_driver_card_desc:
+    'मोबाइल पर तुरंत नजदीकी लोकल लोड पाएं, या अपना खाली हाईवे ट्रक डालें ताकि ट्रांसपोर्ट कंपनियां आपको सीधे वापसी लोड ऑफर भेजें। आपका कम से कम रेट पूरी तरह गुप्त रहेगा।',
+  hero_driver_deals_cta: 'मेरी डील्स व बोली',
   hero_tab_local: 'लोकल बुकिंग',
   hero_tab_long: 'लॉन्ग रूट / वापसी',
   hero_quick_book: 'क्विक बुक',
@@ -329,7 +347,16 @@ const BHO = {
   nav_language: 'भाषा',
   hero_title: 'लोकल होखे चाहे लमहर रूट, खाली ट्रक से भरपूर मुनाफा कमाईं।',
   hero_subtitle:
-    'गोरखपुर से बैंगलोर जाए वाला ट्रक खाली मत लवटने दीं — सस्ता किराया पर वापसी माल लीं आ कंपनी के भी बड़ा फायदा करवाईं।',
+    'आपन शहर में मिनी-ट्रक बुक करीं, या खाली लौटत ट्रक में सस्ता में माल भेजीं।',
+  hero_driver_title: 'गाड़ी खाली मत लवटने दीं। हर वापसी किलोमीटर पर कमाई करीं।',
+  hero_driver_subtitle:
+    'आपन खाली वापसी रूट डालीं, सीधे कंपनी से लोड ऑफर पाईं आ डीजल-टोल के खरचा निकालीं।',
+  hero_switch_to_driver: 'ट्रक मालिक या ड्राइवर बानीं? आपन फायदा देखीं',
+  hero_switch_to_shipper: 'माल भेजे के बा? व्यापारी व्यू पर जाईं',
+  hero_driver_card_title: 'खाली वापसी के मुनाफा में बदलीं।',
+  hero_driver_card_desc:
+    'तुरंत नजदीकी लोकल लोड पाईं, या खाली हाईवे ट्रक लिस्ट करीं ताकि कंपनी सीधे वापसी ऑफर भेजें। राउर कम से कम भाड़ा गुप्त रही।',
+  hero_driver_deals_cta: 'हमार डील अउर बोली',
   hero_tab_local: 'लोकल गाड़ी',
   hero_tab_long: 'लमहर रूट / वापसी',
   hero_long_card_title: 'ट्रक खाली मत लवटने दीं। 25–45% सस्ता में माल भेजीं।',
@@ -386,7 +413,12 @@ const KN = {
   nav_language: 'ಭಾಷೆ',
   hero_title: 'ಸ್ಥಳೀಯ ಅಥವಾ ದೂರದ ಮಾರ್ಗ, ಪ್ರತಿ ಟ್ರಿಪ್‌ನಲ್ಲಿ ಹೆಚ್ಚಿನ ಲಾಭ ಉಳಿಸಿ.',
   hero_subtitle:
-    'ಬೆಂಗಳೂರು → ಗೋರಖ್‌ಪುರದಂತಹ ದೂರದ ಮಾರ್ಗಗಳಲ್ಲಿ ಖಾಲಿ ಹಿಂತಿರುಗುವ ಟ್ರಕ್ ಮತ್ತು ಟ್ರೈಲರ್‌ಗಳನ್ನು ಕಡಿಮೆ ದರದಲ್ಲಿ ಬುಕ್ ಮಾಡಿ.',
+    'ನಿಮ್ಮ ನಗರದಲ್ಲಿ ಮಿನಿ-ಟ್ರಕ್ ಬುಕ್ ಮಾಡಿ, ಅಥವಾ ಖಾಲಿ ಹಿಂತಿರುಗುವ ಟ್ರಕ್‌ಗಳಲ್ಲಿ ಕಡಿಮೆ ದರದಲ್ಲಿ ಸಾಮಾನು ಕಳುಹಿಸಿ.',
+  hero_driver_title: 'ಖಾಲಿ ಹಿಂತಿರುಗಬೇಡಿ. ಪ್ರತಿ ಕಿಲೋಮೀಟರ್‌ಗೂ ಲಾಭ ಗಳಿಸಿ.',
+  hero_driver_subtitle:
+    'ನಿಮ್ಮ ಖಾಲಿ ರಿಟರ್ನ್ ರೂಟ್ ಪೋಸ್ಟ್ ಮಾಡಿ, ಕಂಪನಿಗಳಿಂದ ನೇರ ಲೋಡ್ ಆಫರ್ ಪಡೆಯಿರಿ ಮತ್ತು ಡೀಸೆಲ್-ಟೋಲ್ ವೆಚ್ಚ ಉಳಿಸಿ.',
+  hero_switch_to_driver: 'ಟ್ರಕ್ ಮಾಲೀಕರು ಅಥವಾ ಚಾಲಕರೇ? ನಿಮ್ಮ ಲಾಭ ನೋಡಿ',
+  hero_switch_to_shipper: 'ಸಾಮಾನು ಕಳುಹಿಸಬೇಕೇ? ಗ್ರಾಹಕ ವೀಕ್ಷಣೆಗೆ ಬದಲಿಸಿ',
   hero_tab_local: 'ಸ್ಥಳೀಯ ಬುಕಿಂಗ್',
   hero_tab_long: 'ದೂರದ ಮಾರ್ಗ / ರಿಟರ್ನ್',
   hero_long_card_title: 'ಟ್ರಕ್ ಖಾಲಿ ಹಿಂತಿರುಗಬಾರದು. 25–45% ಕಡಿಮೆ ದರದಲ್ಲಿ ಸಾಗಿಸಿ.',
@@ -413,7 +445,12 @@ const MR = {
   nav_language: 'भाषा',
   hero_title: 'लोकल किंवा लांब पल्ल्याचा मार्ग, प्रत्येक ट्रिपवर जास्तीत जास्त नफा वाचवा.',
   hero_subtitle:
-    'लांब पल्ल्याच्या मार्गावर रिकामे परतणारे ट्रक व ट्रेलर स्वस्त भाड्यात बुक करा किंवा तुमचा रिकामा ट्रक पोस्ट करा.',
+    'तुमच्या शहरात मिनी-ट्रक बुक करा, किंवा रिकाम्या परतणाऱ्या ट्रकमध्ये स्वस्तात माल पाठवा.',
+  hero_driver_title: 'रिकामे परत येऊ नका. प्रत्येक किलोमीटरवर कमाई करा.',
+  hero_driver_subtitle:
+    'तुमचा रिकामा परतीचा मार्ग पोस्ट करा, थेट कंपन्यांकडून लोड ऑफर मिळवा आणि डिझेल-टोलचा खर्च काढा.',
+  hero_switch_to_driver: 'ट्रक मालक किंवा ड्रायव्हर आहात? तुमचे फायदे पहा',
+  hero_switch_to_shipper: 'माल पाठवायचा आहे? ग्राहक व्ह्यूवर जा',
   hero_tab_local: 'लोकल बुकिंग',
   hero_tab_long: 'लांब रूट / परतीचे',
   hero_long_card_title: 'ट्रक रिकामा परत येऊ देऊ नका. 25–45% स्वस्तात माल पाठवा.',

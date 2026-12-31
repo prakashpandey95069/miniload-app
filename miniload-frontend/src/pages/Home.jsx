@@ -77,9 +77,14 @@ export default function Home() {
   const { user } = useAuth();
   const { t } = useLanguage();
 
+  const [audienceOverride, setAudienceOverride] = useState(null); // null | 'shipper' | 'driver'
   const [serviceMode, setServiceMode] = useState("local"); // 'local' | 'long'
   const [bookingMode, setBookingMode] = useState("quick");
   const [visualMode, setVisualMode] = useState("fleet"); // 'fleet' | 'map'
+
+  const showDriverHero =
+    audienceOverride === "driver" ||
+    (audienceOverride === null && user?.role === "driver");
 
   // Long-route quick corridor search
   const [routeFrom, setRouteFrom] = useState("");
@@ -262,86 +267,142 @@ export default function Home() {
           <div className="lg:col-span-6 flex flex-col justify-center">
             <div className="max-w-lg mb-5 sm:mb-6">
               <h1 className="text-brand-black font-display font-extrabold text-[32px] sm:text-[42px] leading-[1.08] tracking-tight text-balance">
-                {t("hero_title")}
+                {showDriverHero ? t("hero_driver_title") : t("hero_title")}
               </h1>
               <p className="mt-3 text-muted text-[15px] sm:text-base leading-relaxed">
-                {t("hero_subtitle")}
+                {showDriverHero ? t("hero_driver_subtitle") : t("hero_subtitle")}
               </p>
 
-              {/* Returning user fast lane (role-aware) */}
-              {user && (
-                <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs sm:text-[13px] font-semibold">
-                  <Link
-                    to={dashboardHref}
-                    className="inline-flex items-center gap-1 text-brand-black hover:underline underline-offset-4"
-                  >
-                    <span>
+              {/* Quiet audience switcher so shippers & truck owners each see their own benefits */}
+              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs sm:text-[13px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = showDriverHero ? "shipper" : "driver";
+                    setAudienceOverride(next);
+                    setVisualMode("fleet");
+                    if (next === "driver") setServiceMode("long");
+                  }}
+                  className="inline-flex items-center gap-1 text-brand-black hover:underline underline-offset-4"
+                >
+                  <span>
+                    {showDriverHero
+                      ? t("hero_switch_to_shipper")
+                      : t("hero_switch_to_driver")}
+                  </span>
+                  <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                </button>
+                {user && (
+                  <>
+                    <span className="text-black/20" aria-hidden="true">·</span>
+                    <Link
+                      to={dashboardHref}
+                      className="text-muted hover:text-brand-black transition-colors"
+                    >
                       {isAdmin
                         ? t("nav_admin")
                         : isDriver
                         ? t("home_role_driver_cta_panel")
                         : t("home_role_shipper_cta_track")}
-                    </span>
-                    <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  </Link>
-                  <span className="text-black/20" aria-hidden="true">·</span>
+                    </Link>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {showDriverHero ? (
+              <div className="bg-surface rounded-3xl border border-black/8 p-5 sm:p-6 space-y-5">
+                <div>
+                  <h2 className="font-display font-extrabold text-xl sm:text-2xl text-brand-black leading-snug text-balance">
+                    {t("hero_driver_card_title")}
+                  </h2>
+                  <p className="mt-2 text-sm text-muted leading-relaxed">
+                    {t("hero_driver_card_desc")}
+                  </p>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-3">
                   <Link
                     to="/return-loads?tab=post"
-                    className="text-muted hover:text-brand-black transition-colors"
+                    className="flex-1 bg-brand-yellow hover:brightness-95 active:scale-[0.99] text-[#15140F] font-display font-bold py-3.5 px-5 rounded-2xl inline-flex items-center justify-center gap-2 text-sm transition-all whitespace-nowrap"
                   >
-                    {t("home_role_driver_cta_post")}
+                    <PlusCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>{t("home_role_driver_cta_post")}</span>
+                  </Link>
+                  <Link
+                    to={isDriver ? "/dashboard/driver" : "/register?role=driver"}
+                    className="flex-1 bg-brand-black hover:opacity-90 text-white font-display font-bold py-3.5 px-5 rounded-2xl inline-flex items-center justify-center gap-2 text-sm transition-opacity whitespace-nowrap"
+                  >
+                    <span>
+                      {isDriver
+                        ? t("home_role_driver_cta_panel")
+                        : t("home_role_driver_cta_primary")}
+                    </span>
+                    <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                   </Link>
                 </div>
-              )}
-            </div>
 
-            {/* Service Scope Switch: Local Mini-Truck vs Long Route / Return */}
-            <div
-              role="tablist"
-              aria-label="Service type"
-              className="grid grid-cols-2 sm:inline-flex sm:self-start w-full sm:w-auto items-center p-1 mb-4 bg-surface rounded-2xl border border-black/8 gap-1"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={serviceMode === "local"}
-                onClick={() => setServiceMode("local")}
-                className={`inline-flex items-center justify-center gap-1.5 min-w-0 px-3 sm:px-4 py-2.5 sm:py-2 text-xs sm:text-[13px] font-display font-bold rounded-xl transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow ${
-                  serviceMode === "local"
-                    ? "bg-brand-black text-white"
-                    : "text-muted hover:text-brand-black"
-                }`}
-              >
-                <Truck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">{t("hero_tab_local")}</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={serviceMode === "long"}
-                onClick={() => {
-                  setServiceMode("long");
-                  setVisualMode("fleet");
-                }}
-                className={`inline-flex items-center justify-center gap-1.5 min-w-0 px-3 sm:px-4 py-2.5 sm:py-2 text-xs sm:text-[13px] font-display font-bold rounded-xl transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow ${
-                  serviceMode === "long"
-                    ? "bg-brand-yellow text-[#15140F]"
-                    : "text-muted hover:text-brand-black"
-                }`}
-              >
-                <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">{t("hero_tab_long")}</span>
-              </button>
-            </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-black/8 text-xs">
+                  <span className="text-muted">
+                    14ft Canter · 32ft Container · 40ft Trailer
+                  </span>
+                  <Link
+                    to="/return-loads?tab=my"
+                    className="font-display font-bold text-brand-black hover:underline underline-offset-4 whitespace-nowrap shrink-0"
+                  >
+                    {t("hero_driver_deals_cta")}
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <>
+                {/* Service Scope Switch: Local Mini-Truck vs Long Route / Return */}
+                <div
+                  role="tablist"
+                  aria-label="Service type"
+                  className="grid grid-cols-2 sm:inline-flex sm:self-start w-full sm:w-auto items-center p-1 mb-4 bg-surface rounded-2xl border border-black/8 gap-1"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={serviceMode === "local"}
+                    onClick={() => setServiceMode("local")}
+                    className={`inline-flex items-center justify-center gap-1.5 min-w-0 px-3 sm:px-4 py-2.5 sm:py-2 text-xs sm:text-[13px] font-display font-bold rounded-xl transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow ${
+                      serviceMode === "local"
+                        ? "bg-brand-black text-white"
+                        : "text-muted hover:text-brand-black"
+                    }`}
+                  >
+                    <Truck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{t("hero_tab_local")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={serviceMode === "long"}
+                    onClick={() => {
+                      setServiceMode("long");
+                      setVisualMode("fleet");
+                    }}
+                    className={`inline-flex items-center justify-center gap-1.5 min-w-0 px-3 sm:px-4 py-2.5 sm:py-2 text-xs sm:text-[13px] font-display font-bold rounded-xl transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow ${
+                      serviceMode === "long"
+                        ? "bg-brand-yellow text-[#15140F]"
+                        : "text-muted hover:text-brand-black"
+                    }`}
+                  >
+                    <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{t("hero_tab_long")}</span>
+                  </button>
+                </div>
 
-            <div className="bg-surface rounded-3xl border border-black/8 p-5 sm:p-6">
-              {serviceMode === "long" ? (
-                <div className="space-y-5">
-                  <div>
-                    <h2 className="font-display font-extrabold text-xl sm:text-2xl text-brand-black leading-snug text-balance">
-                      {t("hero_long_card_title")}
-                    </h2>
-                    <p className="mt-2 text-sm text-muted leading-relaxed">
+                <div className="bg-surface rounded-3xl border border-black/8 p-5 sm:p-6">
+                  {serviceMode === "long" ? (
+                    <div className="space-y-5">
+                      <div>
+                        <h2 className="font-display font-extrabold text-xl sm:text-2xl text-brand-black leading-snug text-balance">
+                          {t("hero_long_card_title")}
+                        </h2>
+                        <p className="mt-2 text-sm text-muted leading-relaxed">
                       {t("hero_long_card_desc")}
                     </p>
                   </div>
@@ -615,7 +676,9 @@ export default function Home() {
                   )}
                 </>
               )}
-            </div>
+                </div>
+              </>
+            )}
           </div>
 
           {/* RIGHT: Clean Fleet Photo / Optional Live Map Toggle */}
@@ -625,12 +688,12 @@ export default function Home() {
                 <>
                   <img
                     src={
-                      serviceMode === "long"
+                      showDriverHero || serviceMode === "long"
                         ? "/images/long-route-trailer.jpg"
                         : "/images/miniload-hero-fleet.jpg"
                     }
                     alt={
-                      serviceMode === "long"
+                      showDriverHero || serviceMode === "long"
                         ? "Long-route heavy yellow and black articulated trailer truck on an Indian highway"
                         : "MiniLoad delivery fleet with E-Rickshaw Loader, Tata Ace mini-truck, and 8ft Pickup truck"
                     }
@@ -646,12 +709,12 @@ export default function Home() {
                   />
                   <div className="absolute bottom-5 left-5 right-5 flex flex-wrap items-center justify-between gap-2 text-white/95 text-xs sm:text-sm font-medium">
                     <span>
-                      {serviceMode === "long"
+                      {showDriverHero || serviceMode === "long"
                         ? t("hero_fleet_long_label")
                         : t("hero_fleet_local_label")}
                     </span>
                     <span className="text-white/80 tabular-nums">
-                      {serviceMode === "long" ? "4–35 MT" : "300–1,200 kg"}
+                      {showDriverHero || serviceMode === "long" ? "4–35 MT" : "300–1,200 kg"}
                     </span>
                   </div>
                 </>
