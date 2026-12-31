@@ -299,21 +299,21 @@ export default function Home() {
             <div
               role="tablist"
               aria-label="Service type"
-              className="inline-flex self-start items-center p-1 mb-4 bg-surface rounded-2xl border border-black/8"
+              className="grid grid-cols-2 sm:inline-flex sm:self-start w-full sm:w-auto items-center p-1 mb-4 bg-surface rounded-2xl border border-black/8 gap-1"
             >
               <button
                 type="button"
                 role="tab"
                 aria-selected={serviceMode === "local"}
                 onClick={() => setServiceMode("local")}
-                className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-[13px] font-display font-bold rounded-xl transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow ${
+                className={`inline-flex items-center justify-center gap-1.5 min-w-0 px-3 sm:px-4 py-2.5 sm:py-2 text-xs sm:text-[13px] font-display font-bold rounded-xl transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow ${
                   serviceMode === "local"
                     ? "bg-brand-black text-white"
                     : "text-muted hover:text-brand-black"
                 }`}
               >
                 <Truck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>{t("hero_tab_local")}</span>
+                <span className="truncate">{t("hero_tab_local")}</span>
               </button>
               <button
                 type="button"
@@ -323,14 +323,14 @@ export default function Home() {
                   setServiceMode("long");
                   setVisualMode("fleet");
                 }}
-                className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-[13px] font-display font-bold rounded-xl transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow ${
+                className={`inline-flex items-center justify-center gap-1.5 min-w-0 px-3 sm:px-4 py-2.5 sm:py-2 text-xs sm:text-[13px] font-display font-bold rounded-xl transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow ${
                   serviceMode === "long"
                     ? "bg-brand-yellow text-[#15140F]"
                     : "text-muted hover:text-brand-black"
                 }`}
               >
                 <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>{t("hero_tab_long")}</span>
+                <span className="truncate">{t("hero_tab_long")}</span>
               </button>
             </div>
 

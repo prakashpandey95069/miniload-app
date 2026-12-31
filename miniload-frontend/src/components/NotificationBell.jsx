@@ -171,7 +171,7 @@ export default function NotificationBell() {
         <div
           role="dialog"
           aria-label="Notifications"
-          className="fixed inset-x-3 top-[66px] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2.5 sm:w-[23rem] max-h-[calc(100vh-5.5rem)] flex flex-col bg-white border border-black/10 rounded-2xl shadow-2xl overflow-hidden z-[1200]"
+          className="fixed inset-x-3 top-[calc(3.75rem+env(safe-area-inset-top))] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2.5 sm:w-[23rem] max-h-[calc(100dvh-6rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex flex-col bg-white border border-black/10 rounded-2xl shadow-2xl overflow-hidden z-[1200]"
         >
           {/* Header */}
           <div className="px-4 py-3.5 flex items-center justify-between gap-2 border-b border-black/6">
