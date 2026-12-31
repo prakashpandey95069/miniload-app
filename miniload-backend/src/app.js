@@ -141,6 +141,7 @@ if (fs.existsSync(frontendDistPath)) {
           filePath.endsWith('index.html') ||
           filePath.endsWith('sw.js') ||
           filePath.endsWith('push-sw.js') ||
+          filePath.endsWith('version.json') ||
           filePath.endsWith('manifest.webmanifest')
         ) {
           res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');

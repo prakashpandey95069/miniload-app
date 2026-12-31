@@ -39,7 +39,7 @@ export default function OfflineIndicator() {
     <div
       role="status"
       aria-live="polite"
-      className={`fixed bottom-20 md:bottom-5 left-1/2 -translate-x-1/2 z-[1250] flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold shadow-lg border transition-all ${
+      className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-5 left-1/2 -translate-x-1/2 z-[1250] flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold shadow-lg border max-w-[calc(100vw-1.5rem)] whitespace-nowrap transition-all ${
         isOnline
           ? 'bg-success text-white border-success/40'
           : 'bg-amber-500 text-brand-black border-amber-600/30'

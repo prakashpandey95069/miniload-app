@@ -348,7 +348,7 @@ export default function Booking() {
   // --------------------------------------------------
 
   return (
-    <div className="min-h-screen bg-surface font-body pb-32">
+    <div className="min-h-dvh bg-surface font-body pb-[calc(12rem+env(safe-area-inset-bottom))] md:pb-36">
 
       {/* ========================================= */}
       {/* HEADER */}
@@ -719,7 +719,7 @@ export default function Booking() {
       {/* STICKY CTA */}
       {/* ========================================= */}
 
-      <div className="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur border-t border-surface-alt p-4 z-20">
+      <div className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] md:bottom-0 left-0 right-0 bg-white/95 dark:bg-[#14161D]/95 backdrop-blur border-t border-surface-alt px-4 pt-3 pb-3 md:pb-[calc(1rem+env(safe-area-inset-bottom))] z-[1140] shadow-[0_-6px_24px_rgba(0,0,0,0.08)]">
 
         <button
           onClick={handleConfirmBooking}

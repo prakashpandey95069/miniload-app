@@ -80,7 +80,7 @@ export default function NotificationToastContainer() {
     <div
       aria-live="polite"
       aria-atomic="false"
-      className="fixed bottom-4 right-4 z-[1300] w-[min(22rem,calc(100vw-2rem))] space-y-2.5 pointer-events-none"
+      className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-5 left-3 right-3 sm:left-auto sm:right-4 z-[1300] sm:w-[22rem] space-y-2.5 pointer-events-none"
     >
       {toasts.map((toast) => {
         const style = getToastStyle(toast.event_type);
@@ -122,7 +122,7 @@ export default function NotificationToastContainer() {
               type="button"
               onClick={() => dismissToast(toast.toastId)}
               aria-label="Dismiss notification"
-              className="text-muted hover:text-brand-black p-1 rounded-lg hover:bg-surface-alt transition shrink-0"
+              className="text-muted hover:text-brand-black w-9 h-9 -mr-1 -mt-1 flex items-center justify-center rounded-lg hover:bg-surface-alt transition shrink-0"
             >
               <X className="w-3.5 h-3.5" aria-hidden="true" />
             </button>

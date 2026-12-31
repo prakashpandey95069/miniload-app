@@ -24,6 +24,9 @@
     background-color: var(--color-surface);
     color: var(--color-ink);
     overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    overscroll-behavior-x: none;
   }
 
   html.dark {
@@ -42,8 +45,25 @@
     background-color: var(--color-surface);
     color: var(--color-ink);
     overflow-x: clip;
+    overscroll-behavior-x: none;
     transition: background-color 180ms ease, color 180ms ease;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  a,
+  [role='button'],
+  [role='tab'] {
+    touch-action: manipulation;
+  }
+
+  /* Prevent iOS Safari from auto-zooming on input focus (< 16px) */
+  @media screen and (max-width: 767px) {
+    input:not([type='checkbox']):not([type='radio']):not([type='range']),
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
   }
 
   @media (display-mode: standalone) {

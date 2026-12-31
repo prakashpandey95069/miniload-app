@@ -17,6 +17,7 @@ import {
   Moon,
   Package,
   Phone,
+  RefreshCw,
   Send,
   ShieldCheck,
   Sun,
@@ -28,6 +29,8 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
 import { useTheme } from '../context/ThemeContext';
+import { useAppUpdate } from '../context/AppUpdateContext';
+import { useLanguage } from '../context/LanguageContext';
 import LanguageSelector from './LanguageSelector';
 import {
   changePassword,
@@ -110,6 +113,15 @@ export default function ProfileNotificationSettings() {
   const navigate = useNavigate();
   const { user, logoutAll } = useAuth();
   const { isDark, toggleTheme } = useTheme();
+  const { t } = useLanguage();
+  const {
+    updateAvailable,
+    checking: checkingUpdate,
+    updating: applyingUpdate,
+    checkStatus: updateCheckStatus,
+    checkForUpdates,
+    applyUpdate,
+  } = useAppUpdate();
   const {
     preferences,
     preferencesLoading,
@@ -537,6 +549,68 @@ export default function ProfileNotificationSettings() {
             }`}
           />
         </button>
+      </div>
+
+      {/* App Updates Row */}
+      <div className="px-5 sm:px-6 py-4 border-b border-black/8 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-start sm:items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 bg-brand-yellow/25 text-brand-black">
+            <RefreshCw
+              className={`w-4 h-4 ${checkingUpdate || applyingUpdate ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+          </div>
+          <div className="min-w-0">
+            <p className="font-display font-bold text-sm text-brand-black leading-snug">
+              {t('update_section_title')}
+            </p>
+            <p className="text-xs text-muted mt-0.5 leading-snug">
+              {updateAvailable
+                ? t('update_title')
+                : updateCheckStatus === 'up-to-date'
+                ? t('update_up_to_date')
+                : updateCheckStatus === 'error'
+                ? t('update_check_error')
+                : t('update_section_desc')}
+            </p>
+          </div>
+        </div>
+
+        <div className="shrink-0 pl-12 sm:pl-0">
+          {updateAvailable ? (
+            <button
+              type="button"
+              onClick={applyUpdate}
+              disabled={applyingUpdate}
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-4 py-2 rounded-xl bg-brand-yellow hover:brightness-95 disabled:opacity-70 text-[#15140F] font-display font-bold text-xs whitespace-nowrap transition-all"
+            >
+              {applyingUpdate ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
+                  <span>{t('update_updating')}</span>
+                </>
+              ) : (
+                <span>{t('update_now')}</span>
+              )}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => checkForUpdates({ manual: true })}
+              disabled={checkingUpdate}
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-xl border border-black/12 bg-surface-alt hover:bg-black/8 dark:border-white/15 dark:hover:bg-white/12 disabled:opacity-60 text-brand-black font-display font-bold text-xs whitespace-nowrap transition-colors"
+            >
+              {checkingUpdate ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
+                  <span>{t('update_checking')}</span>
+                </>
+              ) : (
+                <span>{t('update_check_btn')}</span>
+              )}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Notification Categories Header */}

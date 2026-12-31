@@ -72,10 +72,10 @@ export default function MobileBottomNav() {
     <>
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-[1150] bg-white/95 dark:bg-[#14161D]/95 backdrop-blur-md border-t border-black/10 dark:border-white/12 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(0,0,0,0.06)]"
+        className="md:hidden fixed bottom-0 inset-x-0 z-[1150] bg-white/95 dark:bg-[#14161D]/95 backdrop-blur-md border-t border-black/10 dark:border-white/12 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] shadow-[0_-4px_20px_rgba(0,0,0,0.06)]"
       >
         <div
-          className="grid h-16 max-w-lg mx-auto px-2"
+          className="grid min-h-[60px] h-16 max-w-lg mx-auto px-1.5"
           style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
         >
           {items.map((item) => {

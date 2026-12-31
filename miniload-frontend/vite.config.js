@@ -12,13 +12,37 @@ export default defineConfig(({ mode }) => {
     rootEnv.GOOGLE_MAPS_API_KEY ||
     ''
 
+  const buildId =
+    process.env.APP_BUILD_ID ||
+    `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  const buildTimestamp = new Date().toISOString()
+
+  const emitVersionManifestPlugin = () => ({
+    name: 'miniload-version-manifest',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: JSON.stringify({ buildId, builtAt: buildTimestamp }, null, 2),
+      })
+    },
+    configureServer(server) {
+      server.middlewares.use('/version.json', (_req, res) => {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8')
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate')
+        res.end(JSON.stringify({ buildId, builtAt: buildTimestamp }))
+      })
+    },
+  })
+
   return {
     envDir: '..',
     plugins: [
       react(),
       tailwindcss(),
+      emitVersionManifestPlugin(),
       VitePWA({
-        registerType: 'autoUpdate',
+        registerType: 'prompt',
         includeAssets: [
           'icon.svg',
           'apple-touch-icon.png',
@@ -91,13 +115,17 @@ export default defineConfig(({ mode }) => {
         },
         workbox: {
           importScripts: ['/push-sw.js'],
-          skipWaiting: true,
+          skipWaiting: false,
           clientsClaim: true,
           cleanupOutdatedCaches: true,
           globPatterns: ['**/*.{js,css,ico,png,svg,woff,woff2,wav}'],
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           navigateFallback: null,
           runtimeCaching: [
+            {
+              urlPattern: /\/version\.json(\?.*)?$/i,
+              handler: 'NetworkOnly',
+            },
             {
               urlPattern: ({ request }) => request.mode === 'navigate',
               handler: 'NetworkFirst',
@@ -151,6 +179,7 @@ export default defineConfig(({ mode }) => {
     ],
     define: {
       __GOOGLE_MAPS_API_KEY__: JSON.stringify(mapsKey),
+      __APP_BUILD_ID__: JSON.stringify(buildId),
     },
     server: {
       host: '0.0.0.0',

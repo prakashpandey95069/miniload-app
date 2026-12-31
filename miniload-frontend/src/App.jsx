@@ -19,11 +19,13 @@ import ProtectedRoute from './components/ProtectedRoute';
 import NotificationToastContainer from './components/NotificationToastContainer';
 import MobileBottomNav from './components/MobileBottomNav';
 import OfflineIndicator from './components/OfflineIndicator';
+import PWAUpdatePrompt from './components/PWAUpdatePrompt';
 import ErrorBoundary from './components/ErrorBoundary';
 import { AuthProvider } from './context/AuthContext';
 import { NotificationProvider } from './context/NotificationContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { LanguageProvider } from './context/LanguageContext';
+import { AppUpdateProvider } from './context/AppUpdateContext';
 
 function App() {
   const [mapsQuotaReached, setMapsQuotaReached] = useState(false);
@@ -38,10 +40,11 @@ function App() {
   return (
     <ThemeProvider>
       <LanguageProvider>
-        <AuthProvider>
-          <Router>
-            <NotificationProvider>
-              <div className="min-h-screen bg-surface text-brand-black transition-colors duration-200 pb-20 md:pb-0">
+        <AppUpdateProvider>
+          <AuthProvider>
+            <Router>
+              <NotificationProvider>
+              <div className="min-h-dvh bg-surface text-brand-black transition-colors duration-200 pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-0">
               {mapsQuotaReached && !quotaBannerDismissed && (
                 <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2 text-xs md:text-sm flex items-center justify-center gap-3">
                   <span className="text-center">
@@ -122,13 +125,15 @@ function App() {
                   />
                 </Routes>
               </ErrorBoundary>
-              <NotificationToastContainer />
-              <OfflineIndicator />
-              <MobileBottomNav />
-            </div>
-          </NotificationProvider>
-        </Router>
-      </AuthProvider>
+                <NotificationToastContainer />
+                <OfflineIndicator />
+                <PWAUpdatePrompt />
+                <MobileBottomNav />
+              </div>
+            </NotificationProvider>
+          </Router>
+        </AuthProvider>
+        </AppUpdateProvider>
       </LanguageProvider>
     </ThemeProvider>
   );

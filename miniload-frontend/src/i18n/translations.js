@@ -154,6 +154,19 @@ const EN = {
   home_quick_to: 'To city (e.g. Gorakhpur)',
   home_quick_search_btn: 'Search empty return trucks',
   home_footer_note: 'Local city deliveries & interstate return-load freight across India.',
+
+  // App Updates
+  update_title: 'New app update available',
+  update_desc: 'Tap Update Now to get the latest features and fixes.',
+  update_now: 'Update Now',
+  update_later: 'Later',
+  update_updating: 'Updating...',
+  update_section_title: 'App Updates',
+  update_section_desc: 'Check whether a newer version of MiniLoad is available.',
+  update_check_btn: 'Check for updates',
+  update_checking: 'Checking...',
+  update_up_to_date: 'You are on the latest version.',
+  update_check_error: 'Could not check right now. Try again shortly.',
 };
 
 const HI = {
@@ -292,6 +305,18 @@ const HI = {
   home_quick_to: 'कहां तक (जैसे गोरखपुर)',
   home_quick_search_btn: 'खाली वापसी ट्रक खोजें',
   home_footer_note: 'पूरे भारत में लोकल डिलीवरी और हाईवे वापसी लोड नेटवर्क।',
+
+  update_title: 'ऐप का नया अपडेट उपलब्ध है',
+  update_desc: 'नए फीचर्स और सुधार पाने के लिए Update Now दबाएं।',
+  update_now: 'अपडेट करें',
+  update_later: 'बाद में',
+  update_updating: 'अपडेट हो रहा है...',
+  update_section_title: 'ऐप अपडेट',
+  update_section_desc: 'जांचें कि MiniLoad का नया वर्जन उपलब्ध है या नहीं।',
+  update_check_btn: 'अपडेट चेक करें',
+  update_checking: 'चेक हो रहा है...',
+  update_up_to_date: 'आपका ऐप पहले से ही अपडेटेड है।',
+  update_check_error: 'अभी अपडेट चेक नहीं हो सका। थोड़ी देर में प्रयास करें।',
 };
 
 const BHO = {
@@ -337,6 +362,16 @@ const BHO = {
   home_role_driver_cta_post: 'खाली वापसी ट्रक डालीं',
   home_role_driver_cta_login: 'पार्टनर लॉगिन',
   home_quick_search_btn: 'खाली वापसी ट्रक खोजीं',
+
+  update_title: 'ऐप के नया अपडेट आ गइल बा',
+  update_desc: 'नया फीचर पावे खातिर तुरंत अपडेट करीं।',
+  update_now: 'अपडेट करीं',
+  update_later: 'बाद में',
+  update_updating: 'अपडेट होत बा...',
+  update_section_title: 'ऐप अपडेट',
+  update_check_btn: 'अपडेट चेक करीं',
+  update_checking: 'चेक होत बा...',
+  update_up_to_date: 'राउर ऐप पूरा अपडेटेड बा।',
 };
 
 const KN = {

@@ -314,7 +314,7 @@ export default function ReturnLoads() {
       : 0;
 
   return (
-    <main className="min-h-screen bg-surface font-body">
+    <main className="min-h-dvh bg-surface font-body">
       {/* Hero Banner with Unbranded Indian Highway Trailer */}
       <section className="relative bg-[#15140F] text-white overflow-hidden">
         <img
@@ -1165,12 +1165,13 @@ export default function ReturnLoads() {
       {/* Discount Offer / Bid Modal */}
       {biddingTruck && (
         <div
-          className="fixed inset-0 z-[1500] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[1500] bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Send discount return-load offer"
         >
-          <div className="w-full max-w-md bg-white rounded-3xl border border-black/10 p-6 space-y-4 shadow-2xl">
+          <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl border border-black/10 p-5 sm:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] max-h-[90dvh] overflow-y-auto space-y-4 shadow-2xl">
+            <div className="w-10 h-1.5 rounded-full bg-black/15 dark:bg-white/20 mx-auto sm:hidden -mt-1 mb-1" aria-hidden="true" />
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-xs text-muted">
@@ -1188,9 +1189,9 @@ export default function ReturnLoads() {
                 type="button"
                 onClick={() => setBiddingTruck(null)}
                 aria-label={t('rl_close_btn')}
-                className="w-8 h-8 rounded-lg hover:bg-surface-alt flex items-center justify-center text-muted"
+                className="w-10 h-10 -mr-1 -mt-1 rounded-xl hover:bg-surface-alt flex items-center justify-center text-muted shrink-0"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
             </div>
 

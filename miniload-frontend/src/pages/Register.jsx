@@ -66,7 +66,7 @@ export default function Register() {
   };
 
   return (
-    <div className="min-h-screen bg-surface font-body flex items-center justify-center p-6">
+    <div className="min-h-dvh bg-surface font-body flex items-center justify-center p-4 sm:p-6">
       <div className="bg-white rounded-3xl shadow-xl shadow-black/10 p-6 max-w-md w-full">
         <h2 className="font-display font-extrabold text-2xl text-brand-black text-center">Create account</h2>
         <p className="text-sm text-muted text-center mb-6">Book goods transport in minutes</p>

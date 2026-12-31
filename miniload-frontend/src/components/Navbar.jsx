@@ -34,7 +34,7 @@ export default function Navbar() {
       : t('nav_my_bookings');
 
   return (
-    <nav className="w-full max-w-full bg-white border-b border-surface-alt px-3.5 sm:px-6 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-[1100] transition-colors duration-200">
+    <nav className="w-full max-w-full bg-white border-b border-surface-alt pl-[max(0.875rem,env(safe-area-inset-left))] pr-[max(0.875rem,env(safe-area-inset-right))] sm:px-6 pt-[calc(0.625rem+env(safe-area-inset-top))] pb-2.5 flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-[1100] transition-colors duration-200">
       <div className="flex items-center gap-4 sm:gap-6 min-w-0">
         <Link to="/" className="font-display font-extrabold text-brand-black text-lg sm:text-xl whitespace-nowrap shrink-0">
           Mini<span className="text-brand-yellow">Load</span>

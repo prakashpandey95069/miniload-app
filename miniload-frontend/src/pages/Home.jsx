@@ -244,7 +244,7 @@ export default function Home() {
     : "/dashboard/user";
 
   return (
-    <main className="min-h-screen bg-surface font-body">
+    <main className="min-h-dvh bg-surface font-body">
       <PromoBanner
         onBookNow={() => {
           scrollToBooking();
